@@ -1783,8 +1783,8 @@ ${escapeHtml(order.delivery_address)}</div>`}
       Luxury: ['Mouhalabia Fustuq', 'Cheesecake', 'Nocciolla Coffee', 'Raspberry Dunkel', 'Mango Passion', 'Matcha-cha'],
       'Chocolate Bonbons': ['Carmelitto Di QAVERA', 'Caffezinho', 'Noccelle Di QAVERA', 'Pistachio Royal', 'Mouhalabia Fustuq', 'Cheesecake', 'Mango Passion', 'Piña Colada']
     };
-    // Seasonal designs of the same box, same flavours.
-    BOX_FLAVOURS['Christmas Box'] = BOX_FLAVOURS['National Day Box'] = BOX_FLAVOURS['Chocolate Bonbons'];
+    // Christmas Box and National Day Box: a fixed mix of their own flavours
+    // (no choice), like Just Chocolate, so they're not listed here.
     let flavourCounts = [];
 
     async function loadCatalog() {

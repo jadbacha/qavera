@@ -69,6 +69,21 @@
     return SIZE_ORDER.filter(size => BOX.sizes[size] && (!BOX.sizes[size].needsDb || state.variants[size]));
   }
 
+  const BASE_FLAVOURS = BOX.flavours;
+  let collectionShown = false;  // the collection fades in once; later redraws show at once
+  const NUMBER_WORDS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+
+  // Fixed-mix designs: list their flavours instead of the flavour picker.
+  function renderMix() {
+    if (!el('mixStep')) return;
+    const fixed = !!BOX.noChoice;
+    el('mixStep').hidden = !fixed;
+    el('flavourStep').hidden = fixed;
+    el('mixList').innerHTML = fixed
+      ? BOX.flavours.map(f => `<li><span class="bonbon mini" style="${bonbonStyle(f.colour)}"></span><span><strong>${escapeHtml(f.name)}</strong>${f.desc ? `<small>${escapeHtml(f.desc)}</small>` : ''}</span></li>`).join('')
+      : '';
+  }
+
   function visibleDesigns() {
     return DESIGNS.filter(d => designData[d.key].inDb);
   }
@@ -81,6 +96,10 @@
     BOX.dbName = d.dbName;
     BOX.displayName = d.displayName;
     BOX.photos = !!d.photos;  // full photos: fill the frame, no white sides
+    // A design with "mix": its own flavours, packed as an even mix (no choice).
+    const fixed = Array.isArray(d.mix) && d.mix.length > 0;
+    BOX.noChoice = fixed;
+    BOX.flavours = fixed ? d.mix : BASE_FLAVOURS;
     const data = designData[key];
     state.variants = data.variants;
     state.productId = data.productId;
@@ -160,7 +179,9 @@
     renderDesigns();
     renderSizes();
     renderGallery();
+    renderMix();
     renderCustomiser();
+    renderCollection();
     renderTotal();
   }
 
@@ -276,8 +297,12 @@
   });
 
   // ---------- collection grid ----------
+  function renderCollection() {
+  const seen = collectionShown ? ' in' : '';
+  collectionShown = true;
+  if (el('collectionCount')) el('collectionCount').textContent = NUMBER_WORDS[BOX.flavours.length] || BOX.flavours.length;
   el('collection').innerHTML = BOX.flavours.map((f, i) => `
-    <article class="flavour-card reveal${i % 3 ? ' d' + (i % 3) : ''}">
+    <article class="flavour-card reveal${seen}${i % 3 ? ' d' + (i % 3) : ''}">
       <div class="bonbon" style="${bonbonStyle(f.colour)}"></div>
       <div>
         <span class="caption">Nº ${String(i + 1).padStart(2, '0')}</span>
@@ -285,6 +310,8 @@
         ${f.desc ? `<p>${escapeHtml(f.desc)}</p>` : ''}
       </div>
     </article>`).join('');
+  }
+  renderCollection();
 
   // ---------- sold out (set by an admin) ----------
   const addLabel = el('addToBox').innerHTML;
