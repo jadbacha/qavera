@@ -97,6 +97,7 @@
     BOX.displayName = d.displayName;
     BOX.photos = !!d.photos;  // full photos: fill the frame, no white sides
     BOX.focus = d.focus || '';  // which part of the photo stays in view when the frame crops it
+    BOX.frame = d.frame || '';  // photo frame shape, e.g. "4 / 3" for wide photos (default 4 / 5)
     // A design with "mix": its own flavours, packed as an even mix (no choice).
     const fixed = Array.isArray(d.mix) && d.mix.length > 0;
     BOX.noChoice = fixed;
@@ -141,6 +142,7 @@
   function renderGallery() {
     const images = BOX.sizes[state.size].images;
     el('galleryStage').classList.toggle('photos', !!BOX.photos);
+    el('galleryStage').style.aspectRatio = BOX.photos && BOX.frame ? BOX.frame : '';
     el('galleryThumbs').classList.toggle('photos', !!BOX.photos);
     el('galleryStage').innerHTML = images.map((src, i) =>
       `<img src="${escapeHtml(src)}" alt="${escapeHtml(BOX.displayName)}, ${BOX.sizes[state.size].pieces} pieces" class="${i === state.image ? 'active' : ''}"${BOX.photos && BOX.focus ? ` style="object-position:${escapeHtml(BOX.focus)}"` : ''}>`
