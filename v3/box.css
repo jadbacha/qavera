@@ -16,6 +16,12 @@
 .gallery-thumbs { display: flex; gap: .7rem; margin-top: .9rem; }
 .gallery-thumbs button { width: 76px; height: 76px; background: #fff; border: 1px solid transparent; padding: 4px; cursor: pointer; opacity: .55; transition: opacity .3s ease, border-color .3s ease; }
 .gallery-thumbs button img { width: 100%; height: 100%; object-fit: contain; }
+/* Seasonal photos: fill the frame, no white sides; never taller than the screen
+   (room left for the thumbnails). */
+.gallery-stage.photos { aspect-ratio: 4 / 5; max-height: calc(100svh - var(--header-h) - 1.5rem - 130px); width: 100%; }
+.gallery-stage.photos img { object-fit: cover; object-position: center 62%; padding: 0; }
+.gallery-thumbs.photos button { padding: 0; }
+.gallery-thumbs.photos button img { object-fit: cover; }
 .gallery-thumbs button[aria-pressed="true"] { opacity: 1; border-color: var(--sand); }
 .gallery-note { color: rgba(216,216,216,.45); margin-top: 1rem; font-size: .66rem; }
 
