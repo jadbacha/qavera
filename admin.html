@@ -1786,6 +1786,12 @@ ${escapeHtml(order.delivery_address)}</div>`}
     // Christmas Box and National Day Box: a fixed mix of their own flavours
     // (no choice), like Just Chocolate, so they're not listed here.
     let flavourCounts = [];
+    // Everyday names for delivery areas (same as checkout): typing one picks the area.
+    const ADMIN_AREA_NICKNAMES = {
+      'Aspire Zone': 'Baaya', 'Aspire Park': 'Baaya',
+      'Downtown Doha': 'Mushayrib', 'Souq Waqif': 'Al Souq', 'Old Matar': 'Old Airport',
+      'Porto Arabia': 'The Pearl', 'Fox Hills': 'Lusail', 'Lusail Marina': 'Lusail'
+    };
 
     async function loadCatalog() {
       const { data, error } = await adminSupabase
@@ -1865,7 +1871,7 @@ ${escapeHtml(order.delivery_address)}</div>`}
               <div class="no-field" style="grid-column:1/-1"><label for="noGiftMessage">Gift message (optional)</label><input id="noGiftMessage" maxlength="300" placeholder="Written on a card"></div>
             </div>
             <div class="no-grid" id="noAddress">
-              <div class="no-field"><label for="noArea">Area *</label><input id="noArea" list="noAreaList" placeholder="Start typing, e.g. Lusail" autocomplete="off"><datalist id="noAreaList">${(areas || []).map(a => `<option value="${escapeHtml(a.name)}">QAR ${Number(a.fee)}</option>`).join('')}</datalist></div>
+              <div class="no-field"><label for="noArea">Area *</label><input id="noArea" list="noAreaList" placeholder="Start typing, e.g. Lusail" autocomplete="off"><datalist id="noAreaList">${(areas || []).map(a => `<option value="${escapeHtml(a.name)}">QAR ${Number(a.fee)}</option>`).join('')}${Object.entries(ADMIN_AREA_NICKNAMES).filter(([, real]) => (areas || []).some(a => a.name === real)).map(([nick, real]) => `<option value="${escapeHtml(nick)} (${escapeHtml(real)})">→ ${escapeHtml(real)}</option>`).join('')}</datalist></div>
               <div class="no-field"><label for="noStreet">Address *</label><input id="noStreet" placeholder="Zone, street"></div>
               <div class="no-field"><label for="noBuilding">Building / villa</label><input id="noBuilding"></div>
               <div class="no-field"><label for="noApartment">Apartment / floor</label><input id="noApartment"></div>
@@ -1907,6 +1913,11 @@ ${escapeHtml(order.delivery_address)}</div>`}
       document.getElementById('noProduct').addEventListener('change', renderFlavours);
       // Picking a known area fills in its delivery charge (it can still be changed).
       document.getElementById('noArea').addEventListener('input', event => {
+        // "Aspire Zone (Baaya)" from the list -> the area itself, "Baaya".
+        const nick = event.target.value.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
+        if (nick && ADMIN_AREA_NICKNAMES[nick[1].trim()] === nick[2].trim()) event.target.value = nick[2].trim();
+        const typed = Object.keys(ADMIN_AREA_NICKNAMES).find(k => k.toLowerCase() === event.target.value.trim().toLowerCase());
+        if (typed && (areas || []).some(a => a.name === ADMIN_AREA_NICKNAMES[typed])) event.target.value = ADMIN_AREA_NICKNAMES[typed];
         const area = (areas || []).find(a => a.name.toLowerCase() === event.target.value.trim().toLowerCase());
         if (area) document.getElementById('noFee').value = Number(area.fee);
       });
