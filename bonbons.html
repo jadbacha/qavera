@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,500;1,6..96,400;1,6..96,500&family=DM+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="v3/qavera.css?v=20261118">
-  <link rel="stylesheet" href="v3/box.css?v=20261206">
+  <link rel="stylesheet" href="v3/box.css?v=20261206b">
   <style>
     .box-page { background: var(--ink); }
     .custom-intro { color: rgba(216,216,216,.72); font-size: .92rem; line-height: 1.6; margin: .2rem 0 1rem; }
@@ -56,6 +56,13 @@
         <p class="step-label caption"><span>Choose your box</span><b>9 g per piece</b></p>
         <div class="sizes" id="sizes" role="radiogroup" aria-label="Box size"></div>
 
+        <div class="mix-step" id="mixStep" hidden>
+          <p class="step-label caption"><span>Flavours in this box</span><b>An even mix</b></p>
+          <ul class="mix-list" id="mixList"></ul>
+          <p class="custom-intro">Every box comes with an even mix of these flavours, so there's nothing to choose.</p>
+        </div>
+
+        <div class="flavour-step" id="flavourStep">
         <p class="step-label caption"><span>Choose your flavours</span><b>Fill your box</b></p>
         <p class="custom-intro">Choose how many pieces of each flavour you want, or tap <strong>Random mix</strong> and we pick for you.</p>
         <div class="customiser open" id="customiser" aria-hidden="false">
@@ -71,6 +78,7 @@
             </div>
           </div>
         </div>
+        </div>
         <p class="custom-msg" id="customMsg" role="alert"></p>
 
         <div class="buy-row">
@@ -85,7 +93,7 @@
       <div class="section-head">
         <div>
           <p class="caption reveal">Chocolate Bonbons · The collection</p>
-          <h2 class="display reveal d1">Eight <em>flavours</em>, painted by hand.</h2>
+          <h2 class="display reveal d1" id="collectionTitle"><span id="collectionCount">Eight</span> <em>flavours</em>, painted by hand.</h2>
         </div>
         <p class="reveal d2">A collection of artistic bonbon shells of 9 g each, painted by hand. Shell colours change from piece to piece, so every box looks different.</p>
       </div>
@@ -394,6 +402,33 @@
     {
       "key": "christmas",
       "photos": true,
+      "mix": [
+        {
+          "name": "Noccelle Di QAVERA",
+          "colour": "#1E1B1A",
+          "desc": "Crunchy hazelnut praline."
+        },
+        {
+          "name": "Carmelitto Di QAVERA",
+          "colour": "#7A4A2E",
+          "desc": "Salted caramel with crunchy digestive."
+        },
+        {
+          "name": "Cheesecake",
+          "colour": "#F5F5F0",
+          "desc": "Cheesecake ganache with mixed berry jelly and a crunchy digestive layer."
+        },
+        {
+          "name": "Pistachio Royal",
+          "colour": "#6B8E3D",
+          "desc": "Crunchy pistachio praline."
+        },
+        {
+          "name": "Caffezinho",
+          "colour": "#8A4FF0",
+          "desc": "Coffee ganache with Lotus and crunchy speculoos."
+        }
+      ],
       "label": "Christmas",
       "note": "25 · 48 pieces · until 31 Dec",
       "swatch": "#B3122E",
@@ -461,6 +496,33 @@
     {
       "key": "nationalday",
       "photos": true,
+      "mix": [
+        {
+          "name": "Pistachio Praline",
+          "colour": "#F4F1EA",
+          "desc": "Crunchy pistachio praline."
+        },
+        {
+          "name": "Hazelnut Praline",
+          "colour": "#8A1538",
+          "desc": "Crunchy hazelnut praline."
+        },
+        {
+          "name": "Pecan Praline",
+          "colour": "#F4F1EA",
+          "desc": "Crunchy pecan praline."
+        },
+        {
+          "name": "Lotus",
+          "colour": "#8A1538",
+          "desc": "Lotus biscuit cream."
+        },
+        {
+          "name": "Gianduja",
+          "colour": "#F4F1EA",
+          "desc": "Smooth hazelnut chocolate gianduja."
+        }
+      ],
       "label": "National Day",
       "note": "25 · 48 pieces · until 31 Dec",
       "swatch": "#8A1538",
@@ -528,6 +590,6 @@
   ]
 };
   </script>
-  <script src="v3/box.js?v=20261206"></script>
+  <script src="v3/box.js?v=20261206b"></script>
 </body>
 </html>
