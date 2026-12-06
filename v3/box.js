@@ -80,6 +80,7 @@
     BOX.sizes = d.sizes;
     BOX.dbName = d.dbName;
     BOX.displayName = d.displayName;
+    BOX.photos = !!d.photos;  // full photos: fill the frame, no white sides
     const data = designData[key];
     state.variants = data.variants;
     state.productId = data.productId;
@@ -119,6 +120,8 @@
 
   function renderGallery() {
     const images = BOX.sizes[state.size].images;
+    el('galleryStage').classList.toggle('photos', !!BOX.photos);
+    el('galleryThumbs').classList.toggle('photos', !!BOX.photos);
     el('galleryStage').innerHTML = images.map((src, i) =>
       `<img src="${escapeHtml(src)}" alt="${escapeHtml(BOX.displayName)}, ${BOX.sizes[state.size].pieces} pieces" class="${i === state.image ? 'active' : ''}">`
     ).join('');
