@@ -18,7 +18,8 @@
     justChocolate: 'just-chocolate.html',
     premium: 'bonbons.html',  // old Premium / Luxury pages are now one box
     luxury: 'bonbons.html',
-    customDesign: 'shop.html#custom',
+    occasion: 'occasion-boxes.html',
+    customDesign: 'occasion-boxes.html',  // occasion boxes + any other design on WhatsApp
     assorted: 'assorted.html',
     slabs: 'slabs.html',
     spreads: 'spreads.html',
@@ -47,7 +48,7 @@
   document.documentElement.classList.add('v3-js');
 
   const current = key => (key === page ? ' aria-current="page"' : '');
-  const BOXES = ['bonbons', 'justChocolate'];
+  const BOXES = ['bonbons', 'justChocolate', 'occasion'];
   const PANTRY = ['assorted', 'slabs', 'spreads', 'infused', 'mendiant', 'bites', 'pates'];
   const icon = {
     user: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
@@ -99,10 +100,11 @@
           <div class="v3-drop-panel" id="v3BoxesMenu">
             <a href="${PAGES.bonbons}"${current('bonbons')}><span>Chocolate Bonbons</span><small>2 – 48 pcs · from QAR 20</small></a>
             <a href="${PAGES.justChocolate}"${current('justChocolate')}><span>Just Chocolate</span><small>12 – 48 pcs · from QAR 60</small></a>
+            <a href="${PAGES.occasion}"${current('occasion')}><span>Occasion Boxes</span><small>25 – 48 pcs · from QAR 280</small></a>
             <a class="v3-drop-all" href="${PAGES.shop}#boxes">View the boxes →</a>
           </div>
         </div>
-        <a href="${PAGES.customDesign}">Custom Design</a>
+        <a href="${PAGES.customDesign}"${current('occasion')}>Custom Design</a>
         <div class="v3-drop${PANTRY.includes(page) ? ' is-current' : ''}">
           <button type="button" class="v3-drop-toggle" aria-expanded="false" aria-controls="v3PantryMenu">Pantry<span aria-hidden="true">▾</span></button>
           <div class="v3-drop-panel" id="v3PantryMenu">
@@ -136,7 +138,7 @@
         <a href="${PAGES.shop}"${current('shop')}>Shop all</a>
         <a href="${PAGES.bonbons}"${current('bonbons')}>Chocolate Bonbons</a>
         <a href="${PAGES.justChocolate}"${current('justChocolate')}>Just Chocolate</a>
-        <a href="${PAGES.customDesign}">Custom Design</a>
+        <a href="${PAGES.occasion}"${current('occasion')}>Occasion Boxes &amp; Custom Design</a>
         <div class="v3-mobile-group${PANTRY.includes(page) ? ' is-current' : ''}">
           <button type="button" class="v3-mobile-group-toggle" aria-expanded="false" aria-controls="v3MobilePantry">Pantry<span aria-hidden="true">+</span></button>
           <div class="v3-mobile-group-panel" id="v3MobilePantry">
@@ -273,7 +275,8 @@
     ]
   };
   const pantryId = name => name.toLowerCase().replace(/\s+/g, '-');
-  const isBoxItem = item => ['premium', 'luxury', 'chocolate bonbons', 'just chocolate', 'christmas box', 'national day box'].includes(String(item.product_name || '').trim().toLowerCase())
+  const isBoxItem = item => ['premium', 'luxury', 'chocolate bonbons', 'just chocolate', 'christmas box', 'national day box',
+    "it's a boy box", "it's a girl box", 'happy birthday box', "i'm sorry box"].includes(String(item.product_name || '').trim().toLowerCase())
     || /^(premium|luxury|bonbons|justchocolate)-box-/.test(String(item.id || ''));
 
   // Products an admin marked sold out (loaded once; nothing is hidden if this fails).
@@ -523,7 +526,8 @@
               <h4>Shop</h4>
               <a href="${PAGES.bonbons}">Chocolate Bonbons</a>
               <a href="${PAGES.justChocolate}">Just Chocolate</a>
-              <a href="${PAGES.customDesign}">Custom Design</a>
+              <a href="${PAGES.occasion}">Occasion Boxes</a>
+              <a href="${PAGES.customDesign}#custom-design">Custom Design</a>
               <a href="${PAGES.assorted}">Wrapped Chocolate</a>
               <a href="${PAGES.slabs}">Slabs</a>
               <a href="${PAGES.spreads}">Spreads</a>
