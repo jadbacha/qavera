@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Occasion Boxes &amp; Custom Design | QAVERA Qatar</title>
+  <meta name="description" content="QAVERA occasion boxes: It's a Boy, It's a Girl, Happy Birthday and I'm Sorry. A mix of our pralines collection in boxes of 25 or 48 pieces, delivered in Qatar. Any other design on WhatsApp.">
+  <link rel="canonical" href="https://www.qavera.qa/occasion-boxes.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="QAVERA">
+  <meta property="og:title" content="Occasion Boxes &amp; Custom Design | QAVERA Qatar">
+  <meta property="og:description" content="QAVERA occasion boxes: It's a Boy, It's a Girl, Happy Birthday and I'm Sorry. A mix of our pralines collection in boxes of 25 or 48 pieces, delivered in Qatar. Any other design on WhatsApp.">
+  <meta property="og:url" content="https://www.qavera.qa/occasion-boxes.html">
+  <meta property="og:image" content="https://www.qavera.qa/custom%20design.webp">
+  <meta property="og:locale" content="en_QA">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,500;1,6..96,400;1,6..96,500&family=DM+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="v3/qavera.css?v=20261118">
+  <link rel="stylesheet" href="v3/box.css?v=20261209">
+  <style>
+    .box-page { background: var(--ink); }
+    .custom-intro { color: rgba(216,216,216,.72); font-size: .92rem; line-height: 1.6; margin: .2rem 0 1rem; }
+    .designs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; margin-bottom: 1.8rem; }
+    .design { display: flex; flex-direction: column; align-items: flex-start; gap: .35rem; padding: 1rem; border: 1px solid rgba(216,216,216,.22); background: transparent; color: var(--silver); text-align: left; cursor: pointer; font: inherit; transition: border-color .3s ease, background .3s ease; }
+    .design[aria-checked="true"] { border-color: var(--sand); background: rgba(196,169,128,.08); }
+    .design .swatch { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(216,216,216,.35); }
+    .design strong { font-family: var(--display); font-weight: 400; font-size: 1.15rem; }
+    .design .caption { font-size: .58rem; color: rgba(216,216,216,.55); }
+    @media (max-width: 600px) { .designs { gap: .5rem; } .design { padding: .8rem .6rem; } .design strong { font-size: 1rem; } }
+    .other-design { margin-top: 2.2rem; padding: 1.4rem 1.5rem; border: 1px solid rgba(196,169,128,.45); }
+    .other-design h2 { font-family: var(--display); font-weight: 400; font-size: 1.45rem; margin: 0 0 .5rem; color: var(--bone, #E8E3DA); }
+    .other-design h2 em { color: var(--sand); }
+    .other-design p { color: rgba(216,216,216,.72); font-size: .92rem; line-height: 1.6; margin: 0 0 1.1rem; }
+  </style>
+</head>
+<body data-page="occasion">
+  <script src="v3/qavera.js?v=20261209"></script>
+
+  <main class="v3-main">
+    <section class="box-page">
+      <div class="gallery">
+        <div class="gallery-stage" id="galleryStage"></div>
+        <div class="gallery-thumbs" id="galleryThumbs"></div>
+        <p class="gallery-note caption">Images are for presentation. Designs and colours may differ.</p>
+      </div>
+
+      <div class="buy">
+        <nav class="v3-crumbs caption" aria-label="Breadcrumb"><a href="shop.html">Shop</a><span>/</span><a href="shop.html#custom">Custom design</a><span>/</span><span>Occasion boxes</span></nav>
+        <h1 class="display">Occasion <em>Boxes</em></h1>
+        <p class="lead">Chocolate designed for life's moments: a new baby, a birthday, or simply saying sorry. Every box is a mix of our pralines collection, crafted from premium Belgian chocolate.</p>
+
+        <div class="design-step" hidden>
+          <p class="step-label caption"><span>Choose your occasion</span><b>Designed for the moment</b></p>
+          <div class="designs" id="designs" role="radiogroup" aria-label="Occasion"></div>
+        </div>
+
+        <p class="step-label caption"><span>Choose your box</span><b>25 · 48 pieces</b></p>
+        <div class="sizes" id="sizes" role="radiogroup" aria-label="Box size"></div>
+
+        <div class="mix-step" id="mixStep" hidden>
+          <p class="step-label caption"><span>Inside every box</span><b>A mix of pralines</b></p>
+          <ul class="mix-list" id="mixList"></ul>
+          <p class="custom-intro">Every box comes with a mix of our pralines collection, so there's nothing to choose.</p>
+        </div>
+        <div id="flavourStep" hidden></div>
+        <p class="custom-msg" id="customMsg" role="alert"></p>
+
+        <div class="buy-row">
+          <div class="total"><small>Total</small><span id="buyTotal">QAR 0</span></div>
+          <button type="button" class="btn btn-solid" id="addToBox">Add to cart <span class="arrow">→</span></button>
+        </div>
+        <p class="buy-note">Made to order. Box colours, chocolate shapes, finishes and designs may differ from the images shown. Each box is individually crafted.</p>
+
+        <div class="other-design" id="custom-design">
+          <h2>Another <em>design</em>?</h2>
+          <p>Your photo, your logo, a name or any occasion that isn't listed here: we make custom design boxes too (25 or 48 pieces). Send us your idea on WhatsApp and we'll design it with you.</p>
+          <a class="btn btn-solid" href="https://wa.me/97450968968?text=Hello%20QAVERA%2C%20I%27d%20like%20a%20custom%20design%20chocolate%20box." target="_blank" rel="noopener">Order a custom design on WhatsApp <span class="arrow">→</span></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="v3-section light">
+      <div class="section-head">
+        <div>
+          <p class="caption reveal">Occasion boxes · The pralines</p>
+          <h2 class="display reveal d1"><span id="collectionCount">Five</span> <em>flavours</em>, one box.</h2>
+        </div>
+        <p class="reveal d2">Every occasion box holds a mix of our pralines collection.</p>
+      </div>
+      <div class="collection-grid" id="collection"></div>
+    </section>
+
+    <section class="v3-section pairs">
+      <div class="section-head">
+        <div>
+          <p class="caption reveal">Pairs well with</p>
+          <h2 class="display reveal d1">Add a <em>spread</em> or a <em>slab</em>.</h2>
+        </div>
+        <p class="reveal d2">Complete the gift with something from the pantry.</p>
+      </div>
+      <div class="pair-grid" data-pairs="pantry"></div>
+    </section>
+
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const BOX = {
+  "key": "occasion",
+  "dbName": "It's a Boy Box",
+  "displayName": "It's a Boy Box",
+  "noChoice": true,
+  "plain": true,
+  "sizes": {
+    "medium": {
+      "pieces": 25,
+      "colour": "It's a Boy",
+      "swatch": "#7FA7D9",
+      "price": 280,
+      "images": [
+        "custom design.webp"
+      ],
+      "variantNames": [
+        "m",
+        "medium"
+      ],
+      "dbVariant": "M",
+      "cartLabel": "25 Pieces"
+    },
+    "large": {
+      "pieces": 48,
+      "colour": "It's a Boy",
+      "swatch": "#7FA7D9",
+      "price": 450,
+      "images": [
+        "custom design.webp"
+      ],
+      "variantNames": [
+        "l",
+        "large"
+      ],
+      "dbVariant": "L",
+      "cartLabel": "48 Pieces"
+    }
+  },
+  "flavours": [
+    {
+      "name": "Hazelnut Praline",
+      "colour": "#7B4A2C",
+      "desc": "Crunchy hazelnut praline."
+    },
+    {
+      "name": "Pistachio Praline",
+      "colour": "#7B4A2C",
+      "desc": "Crunchy pistachio praline."
+    },
+    {
+      "name": "Pecan Praline",
+      "colour": "#7B4A2C",
+      "desc": "Crunchy pecan praline."
+    },
+    {
+      "name": "Gianduja",
+      "colour": "#7B4A2C",
+      "desc": "Smooth hazelnut chocolate gianduja."
+    },
+    {
+      "name": "Lotus",
+      "colour": "#7B4A2C",
+      "desc": "Lotus biscuit cream."
+    }
+  ],
+  "designs": [
+    {
+      "key": "boy",
+      "label": "It's a Boy",
+      "note": "25 · 48 pieces",
+      "swatch": "#7FA7D9",
+      "dbName": "It's a Boy Box",
+      "displayName": "It's a Boy Box",
+      "needsDb": true,
+      "photos": true,
+      "mix": [
+        {
+          "name": "Hazelnut Praline",
+          "colour": "#7B4A2C",
+          "desc": "Crunchy hazelnut praline."
+        },
+        {
+          "name": "Pistachio Praline",
+          "colour": "#7B4A2C",
+          "desc": "Crunchy pistachio praline."
+        },
+        {
+          "name": "Pecan Praline",
+          "colour": "#7B4A2C",
+          "desc": "Crunchy pecan praline."
+        },
+        {
+          "name": "Gianduja",
+          "colour": "#7B4A2C",
+          "desc": "Smooth hazelnut chocolate gianduja."
+        },
+        {
+          "name": "Lotus",
+          "colour": "#7B4A2C",
+          "desc": "Lotus biscuit cream."
+        }
+      ],
+      "sizes": {
+        "medium": {
+          "pieces": 25,
+          "colour": "It's a Boy",
+          "swatch": "#7FA7D9",
+          "price": 280,
+          "images": [
+            "custom design.webp"
+          ],
+          "variantNames": [
+            "m",
+            "medium"
+          ],
+          "dbVariant": "M",
+          "cartLabel": "25 Pieces"
+        },
+        "large": {
+          "pieces": 48,
+          "colour": "It's a Boy",
+          "swatch": "#7FA7D9",
+          "price": 450,
+          "images": [
+            "custom design.webp"
+          ],
+          "variantNames": [
+            "l",
+            "large"
+          ],
+          "dbVariant": "L",
+          "cartLabel": "48 Pieces"
+        }
+      }
+    },
+    {
+      "key": "girl",
+      "label": "It's a Girl",
+      "note": "25 · 48 pieces",
+      "swatch": "#E8A0B4",
+      "dbName": "It's a Girl Box",
+      "displayName": "It's a Girl Box",
+      "needsDb": true,
+      "photos": true,
+      "mix": [
+        {
+          "name": "Hazelnut Praline",
+          "colour": "#7B4A2C",
+          "desc": "Crunchy hazelnut praline."
+        },
+        {
+          "name": "Pistachio Praline",
+          "colour": "#7B4A2C",
+          "desc": "Crunchy pistachio praline."
+        },
+        {
+          "name": "Pecan Praline",
+          "colour": "#7B4A2C",
+          "desc": "Crunchy pecan praline."
+        },
+        {
+          "name": "Gianduja",
+          "colour": "#7B4A2C",
+          "desc": "Smooth hazelnut chocolate gianduja."
+        },
+        {
+          "name": "Lotus",
+          "colour": "#7B4A2C",
+          "desc": "Lotus biscuit cream."
+        }
+      ],
+      "sizes": {
+        "medium": {
+          "pieces": 25,
+          "colour": "It's a Girl",
+          "swatch": "#E8A0B4",
+          "price": 280,
+          "images": [
+            "custom design.webp"
+          ],
+          "variantNames": [
+            "m",
+            "medium"
+          ],
+          "dbVariant": "M",
+          "cartLabel": "25 Pieces"
+        },
+        "large": {
+          "pieces": 48,
+          "colour": "It's a Girl",
+          "swatch": "#E8A0B4",
+          "price": 450,
+          "images": [
+            "custom design.webp"
+          ],
+          "variantNames": [
+            "l",
+            "large"
+          ],
+          "dbVariant": "L",
+          "cartLabel": "48 Pieces"
+        }
+      }
+    },
+    {
+      "key": "birthday",
+      "label": "Happy Birthday",
+      "note": "25 · 48 pieces",
+      "swatch": "#C4A980",
+      "dbName": "Happy Birthday Box",
+      "displayName": "Happy Birthday Box",
+      "needsDb": true,
+      "photos": true,
+      "mix": [
+        {
+          "name": "Hazelnut Praline",
+          "colour": "#7B4A2C",
+          "desc": "Crunchy hazelnut praline."
+        },
+        {
+          "name": "Pistachio Praline",
+          "colour": "#7B4A2C",
+          "desc": "Crunchy pistachio praline."
+        },
+        {
+          "name": "Pecan Praline",
+          "colour": "#7B4A2C",
+          "desc": "Crunchy pecan praline."
+        },
+        {
+          "name": "Gianduja",
+          "colour": "#7B4A2C",
+          "desc": "Smooth hazelnut chocolate gianduja."
+        },
+        {
+          "name": "Lotus",
+          "colour": "#7B4A2C",
+          "desc": "Lotus biscuit cream."
+        }
+      ],
+      "sizes": {
+        "medium": {
+          "pieces": 25,
+          "colour": "Happy Birthday",
+          "swatch": "#C4A980",
+          "price": 280,
+          "images": [
+            "custom design.webp"
+          ],
+          "variantNames": [
+            "m",
+            "medium"
+          ],
+          "dbVariant": "M",
+          "cartLabel": "25 Pieces"
+        },
+        "large": {
+          "pieces": 48,
+          "colour": "Happy Birthday",
+          "swatch": "#C4A980",
+          "price": 450,
+          "images": [
+            "custom design.webp"
+          ],
+          "variantNames": [
+            "l",
+            "large"
+          ],
+          "dbVariant": "L",
+          "cartLabel": "48 Pieces"
+        }
+      }
+    },
+    {
+      "key": "sorry",
+      "label": "I'm Sorry",
+      "note": "25 · 48 pieces",
+      "swatch": "#9C8AC4",
+      "dbName": "I'm Sorry Box",
+      "displayName": "I'm Sorry Box",
+      "needsDb": true,
+      "photos": true,
+      "mix": [
+        {
+          "name": "Hazelnut Praline",
+          "colour": "#7B4A2C",
+          "desc": "Crunchy hazelnut praline."
+        },
+        {
+          "name": "Pistachio Praline",
+          "colour": "#7B4A2C",
+          "desc": "Crunchy pistachio praline."
+        },
+        {
+          "name": "Pecan Praline",
+          "colour": "#7B4A2C",
+          "desc": "Crunchy pecan praline."
+        },
+        {
+          "name": "Gianduja",
+          "colour": "#7B4A2C",
+          "desc": "Smooth hazelnut chocolate gianduja."
+        },
+        {
+          "name": "Lotus",
+          "colour": "#7B4A2C",
+          "desc": "Lotus biscuit cream."
+        }
+      ],
+      "sizes": {
+        "medium": {
+          "pieces": 25,
+          "colour": "I'm Sorry",
+          "swatch": "#9C8AC4",
+          "price": 280,
+          "images": [
+            "custom design.webp"
+          ],
+          "variantNames": [
+            "m",
+            "medium"
+          ],
+          "dbVariant": "M",
+          "cartLabel": "25 Pieces"
+        },
+        "large": {
+          "pieces": 48,
+          "colour": "I'm Sorry",
+          "swatch": "#9C8AC4",
+          "price": 450,
+          "images": [
+            "custom design.webp"
+          ],
+          "variantNames": [
+            "l",
+            "large"
+          ],
+          "dbVariant": "L",
+          "cartLabel": "48 Pieces"
+        }
+      }
+    }
+  ]
+};
+  </script>
+  <script src="v3/box.js?v=20261209"></script>
+</body>
+</html>
