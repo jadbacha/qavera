@@ -342,6 +342,11 @@
     .sales-card em { font-style: normal; font-size: .75rem; }
     .sales-methods { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: .82rem; color: var(--text-muted); margin-bottom: 14px; }
     .sales-methods b { color: var(--text-dark); font-weight: 600; }
+.sales-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; font-size: 1rem; margin: 18px 0 10px; }
+    .sales-sub small { font-weight: 400; font-size: .75rem; color: var(--text-muted); }
+    .sales-product { margin-left: auto; font-family: var(--mono); font-size: .62rem; letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); display: flex; align-items: center; gap: 6px; font-weight: 400; }
+    .sales-product select { font: inherit; font-size: .85rem; letter-spacing: 0; text-transform: none; padding: 6px 8px; border: 1px solid var(--border); background: transparent; color: var(--text-dark); }
+    .sales-filter-note { font-size: .82rem; color: var(--text-muted); margin: 0 0 8px; }
     .sales-actions { display: flex; gap: 8px; margin-bottom: 14px; }
     .sales-actions .action { margin: 0; }
     .sales-table-wrap { overflow-x: auto; background: var(--beige-light); border: 1px solid var(--border); }
@@ -1272,6 +1277,7 @@ ${escapeHtml(order.delivery_address)}</div>`}
     let salesFrom = '';
     let salesTo = '';
     let salesShowCancelled = false;
+    let salesProduct = '';  // '' = all products, else one product name
 
     // ---- Offers: partner codes (JETOUR Club, Klavy) and their report ----
     let promoCodes = [];
@@ -1470,7 +1476,7 @@ ${escapeHtml(order.delivery_address)}</div>`}
       for (let from = 0; ; from += 1000) {
         const { data, error } = await adminSupabase
           .from('orders')
-          .select('order_number, created_at, source, customer_name, customer_phone, subtotal, discount_amount, points_discount, delivery_fee, total, payment_method, payment_status, status, fulfillment_type')
+          .select('order_number, created_at, source, customer_name, customer_phone, subtotal, discount_amount, points_discount, delivery_fee, total, payment_method, payment_status, status, fulfillment_type, order_items(product_name, variant_name, quantity, total_price, discount_amount)')
           .order('created_at', { ascending: false })
           .range(from, from + 999);
         if (error) throw error;
@@ -1520,10 +1526,43 @@ ${escapeHtml(order.delivery_address)}</div>`}
       if (activeFilter === 'sales') drawSales();
     }
 
+    // Products and sizes sold (cancelled orders not counted).
+    const SIZE_NAMES = { mini: 'Mini', s: 'Small', small: 'Small', m: 'Medium', medium: 'Medium', l: 'Large', large: 'Large' };
+    const BONBON_BOXES = ['chocolate bonbons', 'christmas box', 'national day box'];
+    const sizeName = v => SIZE_NAMES[String(v || '').trim().toLowerCase()] || String(v || '').trim();
+    const hasProduct = (o, name) => (o.order_items || []).some(i => String(i.product_name || '').trim() === name);
+    function productsSold(orders) {
+      const rows = {};
+      orders.forEach(o => (o.order_items || []).forEach(i => {
+        const product = String(i.product_name || '').trim();
+        if (salesProduct && product !== salesProduct) return;
+        const key = `${product}|${sizeName(i.variant_name)}`;
+        const row = rows[key] || (rows[key] = { product, size: sizeName(i.variant_name), qty: 0, amount: 0 });
+        row.qty += Number(i.quantity || 0);
+        row.amount += Number(i.total_price || 0) - Number(i.discount_amount || 0);
+      }));
+      return Object.values(rows).sort((a, b) => a.product.localeCompare(b.product) || b.qty - a.qty);
+    }
+    function bonbonBoxesSold(orders) {
+      const sizes = { Mini: 0, Small: 0, Medium: 0, Large: 0 };
+      orders.forEach(o => (o.order_items || []).forEach(i => {
+        if (!BONBON_BOXES.includes(String(i.product_name || '').trim().toLowerCase())) return;
+        const size = sizeName(i.variant_name);
+        if (size in sizes) sizes[size] += Number(i.quantity || 0);
+      }));
+      return sizes;
+    }
+
     function drawSales() {
-      const list = salesInRange();
+      const all = salesInRange();
+      const allCounted = all.filter(o => o.status !== 'cancelled');
+      const productNames = [...new Set((salesOrders || []).flatMap(o => (o.order_items || []).map(i => String(i.product_name || '').trim())).filter(Boolean))].sort();
+      if (salesProduct && !productNames.includes(salesProduct)) salesProduct = '';
+      const list = salesProduct ? all.filter(o => hasProduct(o, salesProduct)) : all;
       const counted = list.filter(o => o.status !== 'cancelled');
       const sum = arr => arr.reduce((t, o) => t + Number(o.total || 0), 0);
+      const boxes = bonbonBoxesSold(allCounted);
+      const sold = productsSold(counted);
       const byMethod = {};
       counted.forEach(o => { const k = paidBy(o); byMethod[k] = (byMethod[k] || 0) + Number(o.total || 0); });
       const bySource = {};
@@ -1555,6 +1594,26 @@ ${escapeHtml(order.delivery_address)}</div>`}
           </div>
           <div class="sales-methods">${Object.entries(byMethod).map(([k, v]) => `<span>${escapeHtml(k)}: <b>${qar(v)}</b></span>`).join('')}</div>
 
+          <h3 class="sales-sub">Bonbon boxes sold <small>Chocolate Bonbons, Christmas and National Day boxes · not counting cancelled</small></h3>
+          <div class="sales-cards boxes">
+            ${[['Mini', '2 pcs'], ['Small', '12 pcs'], ['Medium', '25 pcs'], ['Large', '48 pcs']].map(([k, p]) => `<div class="sales-card"><span>${k} · ${p}</span><strong>${boxes[k]}</strong><em>box${boxes[k] === 1 ? '' : 'es'}</em></div>`).join('')}
+          </div>
+
+          <h3 class="sales-sub">Products sold
+            <label class="sales-product">Product
+              <select id="salesProduct">
+                <option value="">All products</option>
+                ${productNames.map(n => `<option value="${escapeHtml(n)}" ${n === salesProduct ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('')}
+              </select>
+            </label>
+          </h3>
+          ${sold.length ? `<div class="sales-table-wrap" style="margin-bottom:18px"><table class="sales-table">
+            <thead><tr><th>Product</th><th>Size</th><th class="r">Quantity</th><th class="r">Amount</th></tr></thead>
+            <tbody>${sold.map(r => `<tr><td>${escapeHtml(r.product)}</td><td>${escapeHtml(r.size)}</td><td class="r">${r.qty}</td><td class="r">${qar(r.amount)}</td></tr>`).join('')}</tbody>
+            <tfoot><tr><td colspan="2">Total</td><td class="r">${sold.reduce((t, r) => t + r.qty, 0)}</td><td class="r">${qar(sold.reduce((t, r) => t + r.amount, 0))}</td></tr></tfoot>
+          </table></div>` : '<div class="notice" style="margin-bottom:18px"><p>No products sold in this period.</p></div>'}
+          ${salesProduct ? `<p class="sales-filter-note">Orders below: only the ones with <b>${escapeHtml(salesProduct)}</b>.</p>` : ''}
+
           <div class="sales-actions">
             <button type="button" class="action" data-sales-csv>Download for Excel (CSV)</button>
             <button type="button" class="action" data-sales-print>Print</button>
@@ -1578,6 +1637,7 @@ ${escapeHtml(order.delivery_address)}</div>`}
       document.getElementById('salesFrom').addEventListener('change', e => { salesFrom = e.target.value; if (salesTo && salesFrom > salesTo) salesTo = salesFrom; drawSales(); });
       document.getElementById('salesTo').addEventListener('change', e => { salesTo = e.target.value; if (salesFrom && salesTo < salesFrom) salesFrom = salesTo; drawSales(); });
       document.getElementById('salesCancelled').addEventListener('change', e => { salesShowCancelled = e.target.checked; drawSales(); });
+      document.getElementById('salesProduct').addEventListener('change', e => { salesProduct = e.target.value; drawSales(); });
     }
 
     function presetDates(key) {
@@ -1652,6 +1712,13 @@ ${escapeHtml(order.delivery_address)}</div>`}
         [],
         ['BY WHERE THE ORDER CAME FROM'],
         ...Object.entries(SOURCE_LABELS).map(([k, label]) => { const arr = counted.filter(o => o.source === k); return [label, sum(arr), count(arr)]; }),
+        [],
+        ['BONBON BOXES SOLD (Chocolate Bonbons, Christmas, National Day)', 'Boxes'],
+        ...Object.entries(bonbonBoxesSold(counted)).map(([size, n]) => [size, n]),
+        [],
+        ['PRODUCTS SOLD', 'Size', 'Quantity', 'Amount'],
+        ...(() => { const keep = salesProduct; salesProduct = ''; const rows = productsSold(counted); salesProduct = keep; return rows; })()
+          .map(r => [r.product, r.size, r.qty, money(r.amount)]),
         [],
         ['ALL ORDERS'],
         ['Order', 'Made (Qatar time)', 'Type', 'Came from', 'Customer', 'Phone', 'Products', 'Discount', 'Delivery', 'Total', 'Paid by', 'Payment', 'Status'],
