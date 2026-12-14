@@ -1829,11 +1829,11 @@ ${escapeHtml(order.delivery_address)}</div>`}
     }
 
     // ---- New order: taken on WhatsApp or by phone ----
-    // One hour each, as on the website: delivery 12 PM – 10 PM, pickup 10 AM – 8 PM
+    // One hour each, as on the website: delivery 8 AM – 10 PM, pickup 10 AM – 8 PM
     // (Fridays 1 PM – 5 PM). Staff orders don't need the 2-hour notice.
     const hourSlots = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => `${String(a + i).padStart(2, '0')}:00`);
     const NO_SLOTS = {
-      delivery: hourSlots(12, 22),
+      delivery: hourSlots(8, 22),
       pickup: hourSlots(10, 20),
       pickupFriday: hourSlots(13, 17)
     };
