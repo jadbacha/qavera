@@ -601,13 +601,13 @@
     };
     const hourLabel = h => `${h % 12 || 12}:00 ${h < 12 ? 'AM' : 'PM'}`;
     const slotLabel = v => SLOT_LABELS[v] || (/^\d{2}:00$/.test(v || '') ? hourLabel(Number(v.slice(0, 2))) : (v || ''));
-    // Times (the database checks the same): delivery 12 PM – 10 PM every day;
+    // Times (the database checks the same): delivery 8 AM – 10 PM every day;
     // pickup in shop hours, 10 AM – 8 PM (Fridays 1 PM – 5 PM). Always at least
     // 2 hours after ordering, so an order at 8:30 PM is delivered the next day.
     const LEAD_MINUTES = 120;
     const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
     const isFriday = date => !!date && new Date(`${date}T12:00:00Z`).getUTCDay() === 5;
-    const hoursFor = date => isPickup() ? (isFriday(date) ? range(13, 17) : range(10, 20)) : range(12, 22);
+    const hoursFor = date => isPickup() ? (isFriday(date) ? range(13, 17) : range(10, 20)) : range(8, 22);
 
     const isPickup = () => document.querySelector('input[name="fulfillment"]:checked')?.value === 'pickup';
     const deliveryFee = () => (isPickup() ? 0 : Number(findArea(document.getElementById('area').value)?.fee || 0));
