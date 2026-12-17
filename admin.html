@@ -924,7 +924,9 @@
   .xlong .logo img { width: 120px; } .xlong .items td { font-size: 10px; padding: 0.8mm 1mm; } .xlong .flavours { font-size: 9.5px; margin-top: 1px; } .xlong h1 { font-size: 20px; }
   /* Side margins inside the page: Safari ignores @page margins and printed
      right to the edge of the paper. */
-  @media print { .bar { display: none; } .sheet { width: auto; padding: 0 12mm; } .page { height: 240mm; } .long .page { height: 200mm; } .xlong .page { height: auto; } }
+  /* One A4 page in Safari too: Safari adds its own header/footer (date, address)
+     and printer margins, so the page table stays well under the paper height. */
+  @media print { html, body { height: auto; } .bar { display: none; } .sheet { width: auto; padding: 0 12mm; } .page { height: 215mm; } .long .page { height: 185mm; } .xlong .page { height: auto; } .page, .end { break-after: avoid; page-break-after: avoid; } }
   /* Small receipt (80 mm roll): one column, black only, item / qty / total. */
   html.roll .sheet { width: 80mm !important; margin: 0 auto; padding: 3mm 4mm 6mm !important; font-size: 11px; }
   html.roll .sheet * { color: #000 !important; }
