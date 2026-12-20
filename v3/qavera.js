@@ -19,7 +19,7 @@
     premium: 'bonbons.html',  // old Premium / Luxury pages are now one box
     luxury: 'bonbons.html',
     occasion: 'occasion-boxes.html',
-    customDesign: 'occasion-boxes.html',  // occasion boxes + any other design on WhatsApp
+    customDesign: 'shop.html#custom',
     assorted: 'assorted.html',
     slabs: 'slabs.html',
     spreads: 'spreads.html',
@@ -48,6 +48,10 @@
   document.documentElement.classList.add('v3-js');
 
   const current = key => (key === page ? ' aria-current="page"' : '');
+  // Occasion boxes page: hidden until the photos are ready (true to show it
+  // again; also remove its line in _redirects and put it back in sitemap.xml).
+  const SHOW_OCCASION = false;
+  if (SHOW_OCCASION) PAGES.customDesign = PAGES.occasion;
   const BOXES = ['bonbons', 'justChocolate', 'occasion'];
   const PANTRY = ['assorted', 'slabs', 'spreads', 'infused', 'mendiant', 'bites', 'pates'];
   const icon = {
@@ -100,7 +104,7 @@
           <div class="v3-drop-panel" id="v3BoxesMenu">
             <a href="${PAGES.bonbons}"${current('bonbons')}><span>Chocolate Bonbons</span><small>2 – 48 pcs · from QAR 20</small></a>
             <a href="${PAGES.justChocolate}"${current('justChocolate')}><span>Just Chocolate</span><small>12 – 48 pcs · from QAR 60</small></a>
-            <a href="${PAGES.occasion}"${current('occasion')}><span>Occasion Boxes</span><small>25 – 48 pcs · from QAR 280</small></a>
+            ${SHOW_OCCASION ? `<a href="${PAGES.occasion}"${current('occasion')}><span>Occasion Boxes</span><small>25 – 48 pcs · from QAR 280</small></a>` : ''}
             <a class="v3-drop-all" href="${PAGES.shop}#boxes">View the boxes →</a>
           </div>
         </div>
@@ -138,7 +142,7 @@
         <a href="${PAGES.shop}"${current('shop')}>Shop all</a>
         <a href="${PAGES.bonbons}"${current('bonbons')}>Chocolate Bonbons</a>
         <a href="${PAGES.justChocolate}"${current('justChocolate')}>Just Chocolate</a>
-        <a href="${PAGES.occasion}"${current('occasion')}>Occasion Boxes &amp; Custom Design</a>
+        ${SHOW_OCCASION ? `<a href="${PAGES.occasion}"${current('occasion')}>Occasion Boxes &amp; Custom Design</a>` : `<a href="${PAGES.customDesign}">Custom Design</a>`}
         <div class="v3-mobile-group${PANTRY.includes(page) ? ' is-current' : ''}">
           <button type="button" class="v3-mobile-group-toggle" aria-expanded="false" aria-controls="v3MobilePantry">Pantry<span aria-hidden="true">+</span></button>
           <div class="v3-mobile-group-panel" id="v3MobilePantry">
@@ -526,8 +530,8 @@
               <h4>Shop</h4>
               <a href="${PAGES.bonbons}">Chocolate Bonbons</a>
               <a href="${PAGES.justChocolate}">Just Chocolate</a>
-              <a href="${PAGES.occasion}">Occasion Boxes</a>
-              <a href="${PAGES.customDesign}#custom-design">Custom Design</a>
+              ${SHOW_OCCASION ? `<a href="${PAGES.occasion}">Occasion Boxes</a>` : ''}
+              <a href="${SHOW_OCCASION ? PAGES.occasion + '#custom-design' : PAGES.customDesign}">Custom Design</a>
               <a href="${PAGES.assorted}">Wrapped Chocolate</a>
               <a href="${PAGES.slabs}">Slabs</a>
               <a href="${PAGES.spreads}">Spreads</a>

@@ -26,3 +26,7 @@
 /premium  /bonbons.html  301
 /luxury.html  /bonbons.html  301
 /luxury  /bonbons.html  301
+
+# Occasion boxes page: hidden until the photos are ready (delete these to show it again)
+/occasion-boxes.html  /shop.html#custom  302
+/occasion-boxes  /shop.html#custom  302
