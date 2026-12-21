@@ -337,7 +337,9 @@
     .month-select { font: inherit; font-size: .9rem; padding: 7px 10px; border: 1px solid var(--border); background: transparent; color: var(--text-dark); }
     .rabban-line { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: .84rem; color: var(--text-dark); }
     .rabban-line small, .rabban-msg { color: var(--text-muted); }
-    .rabban-line input { width: 80px; font: inherit; padding: 4px 6px; border: 1px solid var(--border); background: transparent; }
+    .rabban-line input, [data-rabban] input[data-rabban-km] { width: 72px; min-width: 0; font: inherit; padding: 4px 6px; border: 1px solid var(--border); background: transparent; }
+    span[data-rabban] { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    span[data-rabban] label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
     .rabban-edit { font-family: var(--mono); font-size: .6rem; letter-spacing: .1em; text-transform: uppercase; padding: 5px 9px; border: 1px solid var(--border); background: transparent; color: var(--text-dark); cursor: pointer; }
     .search-bar { margin-bottom: 14px; }
     .search-bar input { width: 100%; font: inherit; font-size: 1rem; padding: 12px 14px; border: 1px solid var(--border); background: var(--beige-light); color: var(--text-dark); }
@@ -1314,12 +1316,52 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       const { data } = await adminSupabase.from('delivery_areas').select('name, distance_km');
       areaKm = {};
       (data || []).forEach(a => { if (a.distance_km != null) areaKm[String(a.name).trim().toLowerCase()] = Number(a.distance_km); });
+      areaKmList = Object.entries(areaKm).map(([name, km]) => ({ name, km, core: areaCoreAdmin(name), skel: areaSkelAdmin(name) }));
+      areaKmCache = {};
+    }
+    // Typed areas are matched like checkout does: "Al Wakra" → Al Wakrah, "Pearl" → The Pearl,
+    // "Msheireb" → Mushayrib, "Aspire Zone" → Baaya.
+    let areaKmList = [], areaKmCache = {};
+    const AREA_SKIP = new Set(['al', 'el', 'ad', 'as', 'ar', 'an', 'the', 'fereej', 'freej', 'frej', 'fereij', 'zone', 'area', 'street', 'st']);
+    const areaNormAdmin = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+    const areaCoreAdmin = t => areaNormAdmin(t).split(' ').filter(w => w && !AREA_SKIP.has(w)).join('');
+    const areaSkelAdmin = t => areaCoreAdmin(t).replace(/q/g, 'k').replace(/[aeiouywh]/g, '').replace(/(.)\1+/g, '$1');
+    function editDistance(a, b) {
+      const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+      for (let j = 1; j <= b.length; j++) d[0][j] = j;
+      for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+      return d[a.length][b.length];
+    }
+    function areaKmFor(typed) {
+      const key = String(typed || '').trim().toLowerCase();
+      if (!key || !areaKm) return null;
+      if (areaKm[key] != null) return areaKm[key];
+      if (key in areaKmCache) return areaKmCache[key];
+      let found = null;
+      const nick = Object.keys(ADMIN_AREA_NICKNAMES).find(k => areaNormAdmin(k) === areaNormAdmin(typed) || areaCoreAdmin(k) === areaCoreAdmin(typed));
+      if (nick && areaKm[ADMIN_AREA_NICKNAMES[nick].toLowerCase()] != null) found = areaKm[ADMIN_AREA_NICKNAMES[nick].toLowerCase()];
+      const core = areaCoreAdmin(typed), skel = areaSkelAdmin(typed);
+      if (found == null && core.length >= 3) {
+        // Best match: same letters, then same sounds, then one or two letters off.
+        const scored = areaKmList.map(a => {
+          if (a.core === core) return { a, score: 100 };
+          if (skel.length >= 3 && a.skel === skel) return { a, score: 80 - editDistance(core, a.core) };
+          const dist = editDistance(core, a.core);
+          if (core.length >= 5 && dist <= (core.length >= 8 ? 2 : 1)) return { a, score: 60 - dist };
+          return null;
+        }).filter(Boolean).sort((x, y) => y.score - x.score);
+        if (scored.length && (scored.length === 1 || scored[0].score > scored[1].score)) found = scored[0].a.km;
+      }
+      areaKmCache[key] = found;
+      return found;
     }
     const isRabbanDelivery = o => !isShopSale(o) && !isPickup(o);
     // Rabban's km for an order: what we saved from Rabban, else the area's distance.
     function rabbanKm(o) {
       if (o.courier_km != null) return { km: Number(o.courier_km), from: 'rabban' };
-      const km = (areaKm || {})[String(o.delivery_area || '').trim().toLowerCase()];
+      const km = areaKmFor(o.delivery_area);
       return km != null ? { km, from: 'area' } : { km: null, from: 'none' };
     }
     function rabbanLine(o) {
@@ -2814,6 +2856,13 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       render();
     });
 
+    // Enter in the Rabban km box saves it.
+    content.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || !event.target.matches('[data-rabban-km]')) return;
+      event.preventDefault();
+      const save = event.target.closest('[data-rabban]').querySelector('[data-rabban-save]');
+      if (save && !save.disabled) save.click();
+    });
     content.addEventListener('click', event => {
       if (event.target.closest('#newOrderForm')) { newOrderClick(event); return; }
       if (event.target.closest('#areasPanel')) { areasClick(event); return; }
