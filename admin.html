@@ -333,6 +333,18 @@
     .sales-bar input[type=date] { font: inherit; font-size: .85rem; padding: 7px 10px; border: 1px solid var(--border); background: transparent; color: var(--text-dark); letter-spacing: 0; text-transform: none; }
     .sales-check { cursor: pointer; }
     .sales-range { font-family: var(--serif); font-weight: 400; font-size: 1.3rem; margin-bottom: 12px; }
+    .search-bar { margin-bottom: 14px; }
+    .search-bar input { width: 100%; font: inherit; font-size: 1rem; padding: 12px 14px; border: 1px solid var(--border); background: var(--beige-light); color: var(--text-dark); }
+    .search-hint { font-size: .85rem; color: var(--text-muted); margin: 6px 0 14px; }
+    .customer-card { border: 1px solid var(--border); background: var(--beige-light); margin-bottom: 12px; }
+    .customer-card summary { cursor: pointer; padding: 14px 16px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; list-style: none; }
+    .customer-card summary::-webkit-details-marker { display: none; }
+    .customer-card summary::before { content: '▸'; color: var(--text-muted); }
+    .customer-card[open] summary::before { content: '▾'; }
+    .customer-card .cust-name { font-weight: 600; font-size: 1.02rem; }
+    .customer-card .cust-phone { font-family: var(--mono); font-size: .85rem; }
+    .customer-card .cust-stats { margin-left: auto; font-size: .82rem; color: var(--text-muted); }
+    .customer-card .order-list { padding: 0 12px 12px; }
     .sales-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 10px; }
     .sales-card { background: var(--beige-light); border: 1px solid var(--border); padding: 12px 14px; display: grid; gap: 2px; }
     .sales-card span { font-family: var(--mono); font-size: .62rem; letter-spacing: .14em; text-transform: uppercase; color: var(--text-muted); }
@@ -541,6 +553,7 @@
       { key: 'cancelled', label: 'Cancelled', match: o => o.status === 'cancelled' },
       { key: 'shop', label: 'Shop sales', match: o => isShopSale(o) && o.status !== 'cancelled' },
       { key: 'all', label: 'All', match: () => true },
+      { key: 'search', label: '🔍 Customers', match: () => false },
       { key: 'stock', label: 'Stock', match: () => false },
       { key: 'sales', label: 'Sales', match: () => false },
       { key: 'offers', label: 'Offers', match: () => false },
@@ -724,7 +737,7 @@
         const count = filter.key === 'stock'
           ? (products || []).filter(p => p.in_stock === false).length
           : orders.filter(o => dayMatch(o) && filter.match(o)).length;
-        const countLabel = ['new', 'areas', 'sales', 'offers'].includes(filter.key) ? '' : filter.key === 'stock' ? (count ? `${count} sold out` : '') : count;
+        const countLabel = ['new', 'areas', 'sales', 'offers', 'search'].includes(filter.key) ? '' : filter.key === 'stock' ? (count ? `${count} sold out` : '') : count;
         return `<button type="button" class="filter ${filter.key === activeFilter ? 'active' : ''}" data-filter="${filter.key}">
           ${filter.label}<span class="count">${countLabel}</span>
         </button>`;
@@ -1222,7 +1235,7 @@ ${escapeHtml(order.delivery_address)}</div>`}
 
     function renderDayBar() {
       const bar = document.getElementById('dayBar');
-      bar.hidden = ['stock', 'new', 'areas', 'sales', 'offers'].includes(activeFilter);
+      bar.hidden = ['stock', 'new', 'areas', 'sales', 'offers', 'search'].includes(activeFilter);
       document.getElementById('dayFrom').value = dayFrom;
       document.getElementById('dayTo').value = dayTo;
       bar.querySelectorAll('[data-day]').forEach(b => {
@@ -1253,6 +1266,11 @@ ${escapeHtml(order.delivery_address)}</div>`}
         if (!document.getElementById('offersPanel')) renderOffers();
         return;
       }
+      if (activeFilter === 'search') {
+        if (!document.getElementById('searchPanel')) renderSearch();
+        else runSearch();  // refresh after a status change
+        return;
+      }
       if (activeFilter === 'new') {
         // Keep what has been typed when the list refreshes in the background.
         if (!document.getElementById('newOrderForm')) renderNewOrder();
@@ -1272,6 +1290,84 @@ ${escapeHtml(order.delivery_address)}</div>`}
       }
 
       content.innerHTML = `<div class="order-list">${visible.map(renderOrder).join('')}</div>`;
+    }
+
+    // ---- Customers: search every order by name or phone ----
+    let searchQuery = '';
+    let searchResults = [];
+    let searchTimer = null;
+    let searchSeq = 0;
+    const findOrder = id => orders.find(o => o.id === id) || searchResults.find(o => o.id === id);
+    const phoneKey = p => String(p || '').replace(/\D/g, '').slice(-8);
+
+    function renderSearch() {
+      content.innerHTML = `
+        <div id="searchPanel">
+          <div class="search-bar">
+            <input id="customerSearch" type="search" placeholder="Search a customer: name or phone number" autocomplete="off" value="${escapeHtml(searchQuery)}">
+          </div>
+          <div id="searchResults"><p class="search-hint">Type at least 2 letters of the name, or 3 digits of the phone number.</p></div>
+        </div>`;
+      const input = document.getElementById('customerSearch');
+      input.addEventListener('input', () => {
+        searchQuery = input.value;
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(runSearch, 350);
+      });
+      input.focus();
+      if (searchQuery) runSearch();
+    }
+
+    async function runSearch() {
+      const box = document.getElementById('searchResults');
+      if (!box) return;
+      const q = searchQuery.trim();
+      const digits = q.replace(/\D/g, '');
+      const text = q.replace(/[,()*%\\]/g, ' ').trim();
+      const byPhone = digits.length >= 3 && digits.length >= text.replace(/[\s+]/g, '').length - 1;
+      if ((!byPhone && text.length < 2) || (byPhone && digits.length < 3)) {
+        searchResults = [];
+        box.innerHTML = '<p class="search-hint">Type at least 2 letters of the name, or 3 digits of the phone number.</p>';
+        return;
+      }
+      const seq = ++searchSeq;
+      box.innerHTML = '<p class="search-hint">Searching…</p>';
+      // Phone numbers are stored in different ways (+974 5555 1234, 55551234…): match the digits.
+      const filter = byPhone
+        ? `customer_phone.ilike.*${digits.slice(-8).split('').join('*')}*`
+        : `customer_name.ilike.*${text}*`;
+      const { data, error } = await adminSupabase
+        .from('orders').select('*, order_items(*)')
+        .or(filter)
+        .order('created_at', { ascending: false })
+        .limit(300);
+      if (seq !== searchSeq) return;
+      if (error) { box.innerHTML = `<div class="notice"><h2>Could not search</h2><p>${escapeHtml(error.message)}</p></div>`; return; }
+      searchResults = data || [];
+      if (!searchResults.length) { box.innerHTML = `<p class="search-hint">No customer found for “${escapeHtml(q)}”.</p>`; return; }
+
+      // One group per customer (same phone number), newest order first.
+      const groups = [];
+      const byKey = {};
+      searchResults.forEach(o => {
+        const key = phoneKey(o.customer_phone) || `name:${String(o.customer_name || '').trim().toLowerCase()}`;
+        if (!byKey[key]) { byKey[key] = { name: o.customer_name, phone: o.customer_phone, orders: [] }; groups.push(byKey[key]); }
+        byKey[key].orders.push(o);
+      });
+      box.innerHTML = `<p class="search-hint">${groups.length} customer${groups.length === 1 ? '' : 's'} · ${searchResults.length} order${searchResults.length === 1 ? '' : 's'}${searchResults.length === 300 ? ' (showing the latest 300)' : ''}</p>` +
+        groups.map((g, i) => {
+          const counted = g.orders.filter(o => o.status !== 'cancelled');
+          const spent = counted.reduce((t, o) => t + Number(o.total || 0), 0);
+          const last = g.orders[0];
+          return `<details class="customer-card"${groups.length === 1 || i === 0 ? ' open' : ''}>
+            <summary>
+              <span class="cust-name">${escapeHtml(g.name || 'No name')}</span>
+              <span class="cust-phone">${escapeHtml(g.phone || '')}</span>
+              <span class="cust-stats">${g.orders.length} order${g.orders.length === 1 ? '' : 's'} · ${qar(spent)} · last ${escapeHtml(new Date(last.created_at).toLocaleDateString('en-GB', { timeZone: 'Asia/Qatar', day: 'numeric', month: 'short', year: 'numeric' }))}</span>
+            </summary>
+            <div class="order-list">${g.orders.map(renderOrder).join('')}</div>
+          </details>`;
+        }).join('');
     }
 
     // ---- Sales: every order with when, how much and how it was paid ----
@@ -2417,7 +2513,7 @@ ${escapeHtml(order.delivery_address)}</div>`}
 
     async function deleteOrder(button) {
       const id = button.dataset.delete;
-      const order = orders.find(o => o.id === id);
+      const order = findOrder(id);
       const message = document.getElementById(`msg-${id}`);
       // Deleting needs a second tap so it can't happen by accident.
       if (!button.classList.contains('armed')) {
@@ -2446,7 +2542,7 @@ ${escapeHtml(order.delivery_address)}</div>`}
     // Edit: opens the New order form filled with this order.
     let editingOrder = null;
     function startEditOrder(id) {
-      const order = orders.find(o => o.id === id);
+      const order = findOrder(id);
       if (!order) return;
       editingOrder = order;
       activeFilter = 'new';
@@ -2557,7 +2653,7 @@ ${escapeHtml(order.delivery_address)}</div>`}
       if (paySave) { savePaymentMethod(paySave); return; }
       const invoiceButton = event.target.closest('[data-invoice]');
       if (invoiceButton) {
-        const order = orders.find(o => o.id === invoiceButton.dataset.invoice);
+        const order = findOrder(invoiceButton.dataset.invoice);
         if (order) openInvoice(order, invoiceButton.dataset.size);
         return;
       }
