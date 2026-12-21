@@ -333,6 +333,10 @@
     .sales-bar input[type=date] { font: inherit; font-size: .85rem; padding: 7px 10px; border: 1px solid var(--border); background: transparent; color: var(--text-dark); letter-spacing: 0; text-transform: none; }
     .sales-check { cursor: pointer; }
     .sales-range { font-family: var(--serif); font-weight: 400; font-size: 1.3rem; margin-bottom: 12px; }
+    .rabban-line { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: .84rem; color: var(--text-dark); }
+    .rabban-line small, .rabban-msg { color: var(--text-muted); }
+    .rabban-line input { width: 80px; font: inherit; padding: 4px 6px; border: 1px solid var(--border); background: transparent; }
+    .rabban-edit { font-family: var(--mono); font-size: .6rem; letter-spacing: .1em; text-transform: uppercase; padding: 5px 9px; border: 1px solid var(--border); background: transparent; color: var(--text-dark); cursor: pointer; }
     .search-bar { margin-bottom: 14px; }
     .search-bar input { width: 100%; font: inherit; font-size: 1rem; padding: 12px 14px; border: 1px solid var(--border); background: var(--beige-light); color: var(--text-dark); }
     .search-hint { font-size: .85rem; color: var(--text-muted); margin: 6px 0 14px; }
@@ -556,6 +560,7 @@
       { key: 'search', label: '🔍 Customers', match: () => false },
       { key: 'stock', label: 'Stock', match: () => false },
       { key: 'sales', label: 'Sales', match: () => false },
+      { key: 'rabban', label: 'Rabban', match: () => false },
       { key: 'offers', label: 'Offers', match: () => false },
       { key: 'areas', label: 'Delivery areas', match: () => false },
       { key: 'new', label: '+ New order', match: () => false }
@@ -691,6 +696,7 @@
       }
 
       orders = data || [];
+      await loadAreaKm();
       checkRecentCardPayments();
       const productsResult = await productsRequest;
       products = productsResult.error ? null : (productsResult.data || []);
@@ -737,7 +743,7 @@
         const count = filter.key === 'stock'
           ? (products || []).filter(p => p.in_stock === false).length
           : orders.filter(o => dayMatch(o) && filter.match(o)).length;
-        const countLabel = ['new', 'areas', 'sales', 'offers', 'search'].includes(filter.key) ? '' : filter.key === 'stock' ? (count ? `${count} sold out` : '') : count;
+        const countLabel = ['new', 'areas', 'sales', 'offers', 'search', 'rabban'].includes(filter.key) ? '' : filter.key === 'stock' ? (count ? `${count} sold out` : '') : count;
         return `<button type="button" class="filter ${filter.key === activeFilter ? 'active' : ''}" data-filter="${filter.key}">
           ${filter.label}<span class="count">${countLabel}</span>
         </button>`;
@@ -1169,7 +1175,7 @@
               <div class="block">The QAVERA shop</div>` : isPickup(order) ? `<div class="block-label" style="margin-top:16px;">Pickup</div>
               <div class="block">Customer collects from the shop</div>` : `<div class="block-label" style="margin-top:16px;">Deliver to</div>
               <div class="block address">${escapeHtml(order.delivery_area)}
-${escapeHtml(order.delivery_address)}</div>`}
+${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
               ${order.notes ? `<div class="block muted" style="margin-top:6px;">Notes: ${escapeHtml(order.notes)}</div>` : ''}
             </div>
 
@@ -1235,7 +1241,7 @@ ${escapeHtml(order.delivery_address)}</div>`}
 
     function renderDayBar() {
       const bar = document.getElementById('dayBar');
-      bar.hidden = ['stock', 'new', 'areas', 'sales', 'offers', 'search'].includes(activeFilter);
+      bar.hidden = ['stock', 'new', 'areas', 'sales', 'offers', 'search', 'rabban'].includes(activeFilter);
       document.getElementById('dayFrom').value = dayFrom;
       document.getElementById('dayTo').value = dayTo;
       bar.querySelectorAll('[data-day]').forEach(b => {
@@ -1266,6 +1272,10 @@ ${escapeHtml(order.delivery_address)}</div>`}
         if (!document.getElementById('offersPanel')) renderOffers();
         return;
       }
+      if (activeFilter === 'rabban') {
+        if (!document.getElementById('rabbanPanel')) renderRabban();
+        return;
+      }
       if (activeFilter === 'search') {
         if (!document.getElementById('searchPanel')) renderSearch();
         else runSearch();  // refresh after a status change
@@ -1290,6 +1300,148 @@ ${escapeHtml(order.delivery_address)}</div>`}
       }
 
       content.innerHTML = `<div class="order-list">${visible.map(renderOrder).join('')}</div>`;
+    }
+
+    // ---- Rabban: what each delivery costs us, and what we owe them each month ----
+    // Rabban's price by Google Maps distance from the shop (same as SQL rabban_price).
+    const RABBAN_RATES = [[15, 15], [25, 18], [35, 23], [50, 30], [70, 35], [Infinity, 40]];
+    const rabbanPrice = km => (km == null || km === '' || isNaN(km)) ? null : RABBAN_RATES.find(([max]) => Number(km) <= max)[1];
+    let areaKm = null;  // area name (lower case) -> distance from the shop
+    async function loadAreaKm() {
+      if (areaKm) return;
+      const { data } = await adminSupabase.from('delivery_areas').select('name, distance_km');
+      areaKm = {};
+      (data || []).forEach(a => { if (a.distance_km != null) areaKm[String(a.name).trim().toLowerCase()] = Number(a.distance_km); });
+    }
+    const isRabbanDelivery = o => !isShopSale(o) && !isPickup(o);
+    // Rabban's km for an order: what we saved from Rabban, else the area's distance.
+    function rabbanKm(o) {
+      if (o.courier_km != null) return { km: Number(o.courier_km), from: 'rabban' };
+      const km = (areaKm || {})[String(o.delivery_area || '').trim().toLowerCase()];
+      return km != null ? { km, from: 'area' } : { km: null, from: 'none' };
+    }
+    function rabbanLine(o) {
+      if (!isRabbanDelivery(o) || o.status === 'cancelled') return '';
+      const { km, from } = rabbanKm(o);
+      const cost = rabbanPrice(km);
+      return `<div class="rabban-line" data-rabban="${o.id}">
+        <span>Rabban: <b>${km != null ? `${km} km · ${qar(cost)}` : 'distance unknown'}</b> <small>${from === 'rabban' ? '(Rabban\'s km)' : from === 'area' ? '(area estimate)' : '(type Rabban\'s km)'}</small></span>
+        <button type="button" class="rabban-edit" data-rabban-edit="${o.id}">${from === 'rabban' ? 'Change km' : 'Enter Rabban km'}</button>
+      </div>`;
+    }
+    async function rabbanLineClick(event) {
+      const line = event.target.closest('[data-rabban]');
+      const id = line.dataset.rabban;
+      const order = findOrder(id) || (rabbanOrders || []).find(o => o.id === id);
+      if (event.target.closest('[data-rabban-edit]')) {
+        line.innerHTML = `<label>Rabban km <input type="number" min="0.1" step="0.1" inputmode="decimal" value="${order && order.courier_km != null ? Number(order.courier_km) : ''}" data-rabban-km></label>
+          <button type="button" class="rabban-edit" data-rabban-save>Save</button>
+          ${order && order.courier_km != null ? '<button type="button" class="rabban-edit" data-rabban-clear>Use area estimate</button>' : ''}
+          <span class="rabban-msg" role="alert"></span>`;
+        line.querySelector('[data-rabban-km]').focus();
+        return;
+      }
+      const save = event.target.closest('[data-rabban-save]');
+      const clear = event.target.closest('[data-rabban-clear]');
+      if (!save && !clear) return;
+      const input = line.querySelector('[data-rabban-km]');
+      const km = clear ? null : Number(String(input.value).replace(',', '.'));
+      if (!clear && !(km > 0)) { line.querySelector('.rabban-msg').textContent = 'Type the km Rabban charged.'; return; }
+      line.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      const { error } = await adminSupabase.rpc('admin_set_courier_km', { p_order_id: id, p_km: km });
+      if (error) {
+        line.querySelector('.rabban-msg').textContent = /admin_set_courier_km/.test(error.message) ? 'Run 064_rabban_cost.sql in Supabase first.' : error.message;
+        line.querySelectorAll('button').forEach(b => { b.disabled = false; });
+        return;
+      }
+      [orders, searchResults, rabbanOrders || []].forEach(list => list.forEach(o => { if (o.id === id) o.courier_km = km; }));
+      if (activeFilter === 'rabban') drawRabban();
+      else line.outerHTML = rabbanLine(findOrder(id) || order);
+    }
+
+    let rabbanMonth = qatarDayOffset(0).slice(0, 7);  // YYYY-MM
+    let rabbanOrders = null;
+    async function renderRabban() {
+      content.innerHTML = '<div id="rabbanPanel"><div class="notice"><p>Loading Rabban deliveries…</p></div></div>';
+      await loadAreaKm();
+      const [y, m] = rabbanMonth.split('-').map(Number);
+      const from = `${rabbanMonth}-01`;
+      const to = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+      const all = [];
+      for (let start = 0; ; start += 1000) {
+        const { data, error } = await adminSupabase.from('orders')
+          .select('id, order_number, created_at, source, status, fulfillment_type, scheduled_date, time_slot, customer_name, customer_phone, delivery_area, delivery_fee, courier_km')
+          .eq('fulfillment_type', 'delivery').eq('status', 'delivered')
+          .gte('scheduled_date', from).lte('scheduled_date', to)
+          .order('scheduled_date').order('order_number')
+          .range(start, start + 999);
+        if (error) {
+          document.getElementById('rabbanPanel').innerHTML = `<div class="notice"><h2>Could not load deliveries</h2><p>${escapeHtml(/courier_km/.test(error.message) ? 'Run 064_rabban_cost.sql in Supabase, then refresh this page.' : error.message)}</p></div>`;
+          return;
+        }
+        all.push(...(data || []));
+        if (!data || data.length < 1000) break;
+      }
+      rabbanOrders = all.filter(isRabbanDelivery);
+      if (activeFilter === 'rabban') drawRabban();
+    }
+    function rabbanRows() {
+      return (rabbanOrders || []).map(o => { const r = rabbanKm(o); return { o, km: r.km, from: r.from, cost: rabbanPrice(r.km) }; });
+    }
+    function drawRabban() {
+      const panel = document.getElementById('rabbanPanel');
+      if (!panel) return;
+      const rows = rabbanRows();
+      const total = rows.reduce((t, r) => t + (r.cost || 0), 0);
+      const unknown = rows.filter(r => r.cost == null).length;
+      const customerPaid = rows.reduce((t, r) => t + Number(r.o.delivery_fee || 0), 0);
+      const monthLabel = new Date(`${rabbanMonth}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+      panel.innerHTML = `
+        <div class="sales-bar">
+          <label>Month <input type="month" id="rabbanMonth" value="${rabbanMonth}"></label>
+        </div>
+        <h2 class="sales-range">Rabban · ${escapeHtml(monthLabel)}</h2>
+        <div class="sales-cards">
+          <div class="sales-card big"><span>We owe Rabban</span><strong>${qar(total)}</strong><em>${rows.length} deliver${rows.length === 1 ? 'y' : 'ies'}</em></div>
+          <div class="sales-card"><span>Customers paid for delivery</span><strong>${qar(customerPaid)}</strong></div>
+          <div class="sales-card"><span>Difference</span><strong>${qar(customerPaid - total)}</strong></div>
+        </div>
+        <p class="stock-intro">Delivered orders with a delivery date in this month (not pickups, shop sales or cancelled orders). Km is the area's distance from the shop unless Rabban's km was entered; click "Enter Rabban km" on a line to correct it. Rabban's price: up to 15 km QAR 15 · 25 km 18 · 35 km 23 · 50 km 30 · 70 km 35 · over 70 km 40.</p>
+        ${unknown ? `<p class="sales-filter-note"><b>${unknown} deliver${unknown === 1 ? 'y has' : 'ies have'} no distance</b> (area not on the list): enter Rabban's km so ${unknown === 1 ? 'it is' : 'they are'} counted.</p>` : ''}
+        <div class="sales-actions"><button type="button" class="action" data-rabban-csv>Download for Excel (CSV)</button><button type="button" class="action" data-rabban-print>Print</button></div>
+        ${rows.length ? `<div class="sales-table-wrap"><table class="sales-table">
+          <thead><tr><th>Date</th><th>Order</th><th>Customer</th><th>Area</th><th class="r">Km</th><th class="r">Rabban</th><th class="r">Customer paid</th><th></th></tr></thead>
+          <tbody>${rows.map(r => `<tr>
+            <td>${escapeHtml(r.o.scheduled_date || '')}</td>
+            <td>${escapeHtml(r.o.order_number)}</td>
+            <td>${escapeHtml(r.o.customer_name || '')}</td>
+            <td>${escapeHtml(r.o.delivery_area || '')}</td>
+            <td class="r">${r.km != null ? r.km : '—'}${r.from === 'rabban' ? ' ✓' : ''}</td>
+            <td class="r">${r.cost != null ? qar(r.cost) : '—'}</td>
+            <td class="r">${qar(r.o.delivery_fee)}</td>
+            <td><span data-rabban="${r.o.id}"><button type="button" class="rabban-edit" data-rabban-edit="${r.o.id}">${r.from === 'rabban' ? 'Change km' : 'Enter Rabban km'}</button></span></td>
+          </tr>`).join('')}</tbody>
+          <tfoot><tr><td colspan="5">Total · ✓ = Rabban's km entered</td><td class="r">${qar(total)}</td><td class="r">${qar(customerPaid)}</td><td></td></tr></tfoot>
+        </table></div>` : '<div class="notice"><p>No delivered orders in this month.</p></div>'}`;
+      document.getElementById('rabbanMonth').addEventListener('change', e => { if (e.target.value) { rabbanMonth = e.target.value; renderRabban(); } });
+    }
+    function rabbanClick(event) {
+      if (event.target.closest('[data-rabban-print]')) { window.print(); return; }
+      if (!event.target.closest('[data-rabban-csv]')) return;
+      const rows = rabbanRows();
+      const cell = v => typeof v === 'number' ? String(v) : `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const lines = [
+        [`QAVERA · Rabban deliveries · ${rabbanMonth}`], [],
+        ['Date', 'Order', 'Customer', 'Phone', 'Area', 'Km', 'Km from', 'Rabban (QAR)', 'Customer paid delivery (QAR)'],
+        ...rows.map(r => [r.o.scheduled_date, r.o.order_number, r.o.customer_name, r.o.customer_phone, r.o.delivery_area,
+          r.km ?? '', r.from === 'rabban' ? 'Rabban' : r.from === 'area' ? 'Area estimate' : 'Unknown', r.cost ?? '', Number(r.o.delivery_fee || 0)]),
+        [], ['Total', '', '', '', '', '', '', rows.reduce((t, r) => t + (r.cost || 0), 0), rows.reduce((t, r) => t + Number(r.o.delivery_fee || 0), 0)]
+      ];
+      const blob = new Blob(['\ufeff' + lines.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob); link.download = `QAVERA Rabban ${rabbanMonth}.csv`;
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 2000);
     }
 
     // ---- Customers: search every order by name or phone ----
@@ -2630,7 +2782,7 @@ ${escapeHtml(order.delivery_address)}</div>`}
       if (!button) return;
       activeFilter = button.dataset.filter;
       if (activeFilter === 'new') editingOrder = null;
-      if (activeFilter === 'new' || activeFilter === 'sales' || activeFilter === 'offers') content.innerHTML = '';
+      if (activeFilter === 'new' || activeFilter === 'sales' || activeFilter === 'offers' || activeFilter === 'rabban') content.innerHTML = '';
       render();
     });
 
@@ -2638,6 +2790,8 @@ ${escapeHtml(order.delivery_address)}</div>`}
       if (event.target.closest('#newOrderForm')) { newOrderClick(event); return; }
       if (event.target.closest('#areasPanel')) { areasClick(event); return; }
       if (event.target.closest('#salesPanel')) { salesClick(event); return; }
+      if (event.target.closest('#rabbanPanel') && !event.target.closest('[data-rabban]')) { rabbanClick(event); return; }
+      if (event.target.closest('[data-rabban]')) { rabbanLineClick(event); return; }
       if (event.target.closest('#offersPanel')) { offersClick(event); return; }
       const editButton = event.target.closest('[data-edit]');
       if (editButton) { startEditOrder(editButton.dataset.edit); return; }
