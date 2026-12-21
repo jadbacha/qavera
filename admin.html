@@ -333,6 +333,8 @@
     .sales-bar input[type=date] { font: inherit; font-size: .85rem; padding: 7px 10px; border: 1px solid var(--border); background: transparent; color: var(--text-dark); letter-spacing: 0; text-transform: none; }
     .sales-check { cursor: pointer; }
     .sales-range { font-family: var(--serif); font-weight: 400; font-size: 1.3rem; margin-bottom: 12px; }
+    [data-rabban-step="-1"], [data-rabban-step="1"] { font-size: 1.1rem; padding: 4px 14px; line-height: 1; }
+    .month-select { font: inherit; font-size: .9rem; padding: 7px 10px; border: 1px solid var(--border); background: transparent; color: var(--text-dark); }
     .rabban-line { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: .84rem; color: var(--text-dark); }
     .rabban-line small, .rabban-msg { color: var(--text-muted); }
     .rabban-line input { width: 80px; font: inherit; padding: 4px 6px; border: 1px solid var(--border); background: transparent; }
@@ -1398,7 +1400,10 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       const monthLabel = new Date(`${rabbanMonth}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
       panel.innerHTML = `
         <div class="sales-bar">
-          <label>Month <input type="month" id="rabbanMonth" value="${rabbanMonth}"></label>
+          <button type="button" class="filter" data-rabban-step="-1" aria-label="Previous month">‹</button>
+          <select id="rabbanMonth" class="month-select">${rabbanMonthOptions()}</select>
+          <button type="button" class="filter" data-rabban-step="1" aria-label="Next month" ${rabbanMonth >= qatarDayOffset(0).slice(0, 7) ? 'disabled' : ''}>›</button>
+          <button type="button" class="filter ${rabbanMonth === qatarDayOffset(0).slice(0, 7) ? 'active' : ''}" data-rabban-step="now">This month</button>
         </div>
         <h2 class="sales-range">Rabban · ${escapeHtml(monthLabel)}</h2>
         <div class="sales-cards">
@@ -1423,9 +1428,32 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
           </tr>`).join('')}</tbody>
           <tfoot><tr><td colspan="5">Total · ✓ = Rabban's km entered</td><td class="r">${qar(total)}</td><td class="r">${qar(customerPaid)}</td><td></td></tr></tfoot>
         </table></div>` : '<div class="notice"><p>No delivered orders in this month.</p></div>'}`;
-      document.getElementById('rabbanMonth').addEventListener('change', e => { if (e.target.value) { rabbanMonth = e.target.value; renderRabban(); } });
+      document.getElementById('rabbanMonth').addEventListener('change', e => { rabbanMonth = e.target.value; renderRabban(); });
+    }
+    // Months to choose from: this month back to January 2026 (when orders started).
+    const monthName = ym => new Date(`${ym}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    function shiftMonth(ym, n) {
+      const [y, m] = ym.split('-').map(Number);
+      const d = new Date(Date.UTC(y, m - 1 + n, 15));
+      return d.toISOString().slice(0, 7);
+    }
+    function rabbanMonthOptions() {
+      const now = qatarDayOffset(0).slice(0, 7);
+      const list = [];
+      for (let ym = now; ym >= '2026-01' && list.length < 36; ym = shiftMonth(ym, -1)) list.push(ym);
+      if (!list.includes(rabbanMonth)) list.push(rabbanMonth);
+      return list.map(ym => `<option value="${ym}" ${ym === rabbanMonth ? 'selected' : ''}>${escapeHtml(monthName(ym))}</option>`).join('');
     }
     function rabbanClick(event) {
+      const step = event.target.closest('[data-rabban-step]');
+      if (step) {
+        const now = qatarDayOffset(0).slice(0, 7);
+        const next = step.dataset.rabbanStep === 'now' ? now : shiftMonth(rabbanMonth, Number(step.dataset.rabbanStep));
+        if (next > now) return;
+        rabbanMonth = next;
+        renderRabban();
+        return;
+      }
       if (event.target.closest('[data-rabban-print]')) { window.print(); return; }
       if (!event.target.closest('[data-rabban-csv]')) return;
       const rows = rabbanRows();
