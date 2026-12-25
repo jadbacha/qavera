@@ -436,6 +436,16 @@
     .no-totals { font-size: .9rem; display: grid; gap: 4px; max-width: 360px; margin-left: auto; width: 100%; }
     .no-totals div { display: flex; justify-content: space-between; }
     .no-totals .grand { font-weight: 600; border-top: 1px solid var(--border); padding-top: 6px; margin-top: 4px; }
+    .saved-addr { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
+    .saved-addr .saved-title { width: 100%; font-size: .78rem; color: var(--text-muted); }
+    .saved-addr .addr-chip { display: inline-flex; align-items: stretch; border: 1px solid var(--border); background: #fff; font-size: .8rem; max-width: 100%; }
+    .saved-addr .addr-chip.on { border-color: var(--black); background: #f4efe4; }
+    .saved-addr .addr-chip button { border: 0; background: none; font: inherit; cursor: pointer; padding: 6px 9px; text-align: left; color: var(--text-dark); }
+    .saved-addr .addr-chip button[data-no="addr-del"] { color: var(--text-muted); border-left: 1px solid var(--border); padding: 6px 8px; }
+    .saved-addr .addr-chip b { font-weight: 600; margin-right: 4px; }
+    .addr-save { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: .82rem; }
+    .addr-save input { width: 200px; font: inherit; padding: 6px 8px; border: 1px solid var(--border); background: #fff; }
+    .addr-save .addr-msg { color: var(--text-muted); }
     .no-check { display: flex; align-items: center; gap: 8px; font-size: .9rem; cursor: pointer; }
     .no-flavours { border: 1px solid var(--border); background: #fff; padding: 12px 14px; display: grid; gap: 6px; }
     .no-flavours[hidden] { display: none; }
@@ -2257,11 +2267,16 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
               <div class="no-field"><label for="noGiftPhone">Recipient's phone *</label><input id="noGiftPhone" type="tel" placeholder="+974 …" autocomplete="off"></div>
               <div class="no-field" style="grid-column:1/-1"><label for="noGiftMessage">Gift message (optional)</label><input id="noGiftMessage" maxlength="300" placeholder="Written on a card"></div>
             </div>
+            <div id="noAddressWrap">
+            <div class="block-label" id="noAddrLabel" style="margin-top:14px;">Delivery address</div>
+            <div class="saved-addr" id="noSaved" hidden></div>
             <div class="no-grid" id="noAddress">
               <div class="no-field"><label for="noArea">Area *</label><input id="noArea" list="noAreaList" placeholder="Start typing, e.g. Lusail" autocomplete="off"><datalist id="noAreaList">${(areas || []).map(a => `<option value="${escapeHtml(a.name)}">QAR ${Number(a.fee)}</option>`).join('')}${Object.entries(ADMIN_AREA_NICKNAMES).filter(([, real]) => (areas || []).some(a => a.name === real)).map(([nick, real]) => `<option value="${escapeHtml(nick)} (${escapeHtml(real)})">→ ${escapeHtml(real)}</option>`).join('')}</datalist></div>
               <div class="no-field"><label for="noStreet">Address *</label><input id="noStreet" placeholder="Zone, street"></div>
               <div class="no-field"><label for="noBuilding">Building / villa</label><input id="noBuilding"></div>
               <div class="no-field"><label for="noApartment">Apartment / floor</label><input id="noApartment"></div>
+            </div>
+            <div class="addr-save"><input id="noAddrLabelInput" placeholder="Label, e.g. Home, Office" maxlength="40" aria-label="Address label"><button type="button" class="action" data-no="addr-save">Save address</button><span class="addr-msg" id="noAddrMsg" role="status"></span></div>
             </div>
             <div class="no-grid">
               <div class="no-field"><label for="noDate">Date *</label><input id="noDate" type="date" value="${qatarDayOffset(1)}"></div>
@@ -2310,6 +2325,7 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       });
       if (edit) fillEditForm(edit);
       setupCustomerLookup();
+      setupSavedAddresses();
       ['noName', 'noGiftName'].forEach(id => document.getElementById(id)?.addEventListener('blur', e => { e.target.value = nameCase(e.target.value); }));
       const itemDiscountInput = event => {
         const i = event.target.dataset.discValue ?? event.target.dataset.discMode;
@@ -2337,6 +2353,8 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
         set('noStreet', raw.split(/\nBuilding \/ Villa:|\nApartment \/ Floor:/)[0].trim());
         set('noBuilding', (raw.match(/Building \/ Villa:\s*(.*)$/m) || [])[1]?.trim());
         set('noApartment', (raw.match(/Apartment \/ Floor:\s*(.*)$/m) || [])[1]?.trim());
+        addrFrom = order.is_gift ? 'receiver' : 'sender';
+        addrOwner = (order.is_gift ? order.gift_recipient_phone : order.customer_phone) || '';
       }
       document.getElementById('noGift').checked = !!order.is_gift;
       set('noGiftName', order.gift_recipient_name);
@@ -2380,6 +2398,111 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       ? [c.delivery_area, ...String(c.delivery_address || '').split('\n').map(s => s.replace(/^Building \/ Villa:\s*/, 'Building ').replace(/^Apartment \/ Floor:\s*/, 'Apt ').trim()).filter(s => s && !/^(Building|Apt)$/.test(s))].join(', ')
       : '';
 
+    // ---- Saved addresses: each customer can have several (saved from their orders
+    // or by hand). For a gift, the address is the receiver's, never the sender's.
+    let addrFrom = null;        // whose address is in the fields: 'sender', 'receiver' or 'typed'
+    let addrOwner = '';         // the phone it was filled in for
+    let savedAddrs = [];
+    let savedFor = '';
+    let savedTimer = null;
+    const gift0 = () => !noPickup() && !!document.getElementById('noGift')?.checked;
+    const addrPhone = () => noValue(gift0() ? 'noGiftPhone' : 'noPhone');
+    const splitAddress = raw => {
+      raw = String(raw || '');
+      return {
+        street: raw.split(/\nBuilding \/ Villa:|\nApartment \/ Floor:/)[0].trim(),
+        building: (raw.match(/Building \/ Villa:\s*(.*)$/m) || [])[1]?.trim() || '',
+        apartment: (raw.match(/Apartment \/ Floor:\s*(.*)$/m) || [])[1]?.trim() || ''
+      };
+    };
+    const joinAddress = () => noValue('noStreet')
+      + (noValue('noBuilding') ? `\nBuilding / Villa: ${noValue('noBuilding')}` : '')
+      + (noValue('noApartment') ? `\nApartment / Floor: ${noValue('noApartment')}` : '');
+    function fillAddress(area, raw, from) {
+      const parts = splitAddress(raw);
+      document.getElementById('noArea').value = area || '';
+      document.getElementById('noStreet').value = parts.street;
+      document.getElementById('noBuilding').value = parts.building;
+      document.getElementById('noApartment').value = parts.apartment;
+      document.getElementById('noArea').dispatchEvent(new Event('input', { bubbles: true }));  // its delivery charge
+      addrFrom = from;
+      addrOwner = addrPhone();
+      drawSavedAddresses();
+    }
+    function clearAddress() {
+      ['noArea', 'noStreet', 'noBuilding', 'noApartment'].forEach(id => { document.getElementById(id).value = ''; });
+      document.getElementById('noFee').value = NO_DELIVERY_FEE;
+      addrFrom = null;
+    }
+    // Gift ticked: the sender's address goes, the receiver's comes. Unticked: back to the sender's.
+    function giftAddressSwitch(gift) {
+      if (gift && addrFrom === 'sender') clearAddress();
+      if (!gift && addrFrom === 'receiver') clearAddress();
+      savedFor = '';
+      loadSavedAddresses();
+    }
+    const addrSame = a => a.delivery_area.trim().toLowerCase() === noValue('noArea').toLowerCase()
+      && a.delivery_address.replace(/\s+/g, ' ').trim().toLowerCase() === joinAddress().replace(/\s+/g, ' ').trim().toLowerCase();
+    function drawSavedAddresses() {
+      const box = document.getElementById('noSaved');
+      if (!box) return;
+      if (!savedAddrs.length) { box.hidden = true; box.innerHTML = ''; return; }
+      const who = gift0() ? (noValue('noGiftName') || 'the receiver') : (noValue('noName') || 'this customer');
+      box.innerHTML = `<div class="saved-title">Saved addresses for ${escapeHtml(who)}: tap one to use it</div>`
+        + savedAddrs.map((a, i) => {
+          const p = splitAddress(a.delivery_address);
+          const line = [a.delivery_area, p.street, p.building && `Bldg ${p.building}`, p.apartment && `Apt ${p.apartment}`].filter(Boolean).join(', ');
+          return `<span class="addr-chip ${addrSame(a) ? 'on' : ''}"><button type="button" data-no="addr-use" data-i="${i}">${a.label ? `<b>${escapeHtml(a.label)}</b>` : ''}${escapeHtml(line)}</button><button type="button" data-no="addr-del" data-i="${i}" aria-label="Remove this address" title="Remove">×</button></span>`;
+        }).join('');
+      box.hidden = false;
+    }
+    async function loadSavedAddresses() {
+      const phone = addrPhone();
+      if (phone.replace(/\D/g, '').length < 8) { savedAddrs = []; savedFor = ''; drawSavedAddresses(); return; }
+      if (phone === savedFor) { drawSavedAddresses(); return; }
+      savedFor = phone;
+      // Another person now: their address, not the one filled in for someone else.
+      if ((addrFrom === 'sender' || addrFrom === 'receiver') && addrOwner && addrOwner.replace(/\D/g, '').slice(-8) !== phone.replace(/\D/g, '').slice(-8)) clearAddress();
+      const { data, error } = await adminSupabase.rpc('customer_addresses', { p_phone: phone });
+      if (phone !== addrPhone()) return;  // changed while loading
+      savedAddrs = error ? [] : (data || []);
+      if (error && /customer_addresses/.test(error.message || '')) document.getElementById('noAddrMsg').textContent = 'Run 067_customer_addresses.sql in Supabase to save addresses.';
+      // Nothing typed yet: use their last address.
+      if (savedAddrs.length && !noValue('noArea') && !noValue('noStreet')) {
+        fillAddress(savedAddrs[0].delivery_area, savedAddrs[0].delivery_address, gift0() ? 'receiver' : 'sender');
+      } else drawSavedAddresses();
+    }
+    function setupSavedAddresses() {
+      const later = () => { clearTimeout(savedTimer); savedTimer = setTimeout(loadSavedAddresses, 400); };
+      document.getElementById('noPhone').addEventListener('input', () => { if (!gift0()) later(); });
+      document.getElementById('noGiftPhone').addEventListener('input', () => { if (gift0()) later(); });
+      ['noArea', 'noStreet', 'noBuilding', 'noApartment'].forEach(id => document.getElementById(id).addEventListener('input', event => {
+        if (event.isTrusted) addrFrom = 'typed';
+        drawSavedAddresses();
+      }));
+      document.getElementById('noAddrLabelInput').addEventListener('keydown', event => {
+        if (event.key === 'Enter') { event.preventDefault(); saveAddressNow(); }
+      });
+      if (editingOrder) loadSavedAddresses();
+    }
+    async function saveAddressNow() {
+      const msg = document.getElementById('noAddrMsg');
+      const phone = addrPhone();
+      if (phone.replace(/\D/g, '').length < 8) { msg.textContent = gift0() ? "Type the receiver's phone first." : 'Type the phone first.'; return; }
+      if (!noValue('noArea') || !noValue('noStreet')) { msg.textContent = 'Type the area and address first.'; return; }
+      const { error } = await adminSupabase.rpc('save_customer_address', {
+        p_phone: phone, p_area: noValue('noArea'), p_address: joinAddress(), p_label: noValue('noAddrLabelInput') || null
+      });
+      if (error) {
+        msg.textContent = /save_customer_address/.test(error.message || '') ? 'Run 067_customer_addresses.sql in Supabase first.' : error.message;
+        return;
+      }
+      msg.textContent = 'Saved ✓';
+      document.getElementById('noAddrLabelInput').value = '';
+      savedFor = '';
+      await loadSavedAddresses();
+    }
+
     function setupCustomerLookup() {
       let timer = null;
       let lastQuery = '';
@@ -2421,17 +2544,11 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
           const set = (field, value) => { document.getElementById(field).value = value ?? ''; };
           set('noName', c.customer_name);
           set('noPhone', c.customer_phone);
-          // Their last delivery address.
-          if (c.delivery_area) {
-            const raw = String(c.delivery_address || '');
-            set('noArea', c.delivery_area);
-            set('noStreet', raw.split(/\nBuilding \/ Villa:|\nApartment \/ Floor:/)[0].trim());
-            set('noBuilding', (raw.match(/Building \/ Villa:\s*(.*)$/m) || [])[1]?.trim());
-            set('noApartment', (raw.match(/Apartment \/ Floor:\s*(.*)$/m) || [])[1]?.trim());
-            document.getElementById('noArea').dispatchEvent(new Event('input', { bubbles: true }));  // its delivery charge
-          }
+          // Their last delivery address (not for a gift: that goes to the receiver).
+          if (c.delivery_area && !gift0()) fillAddress(c.delivery_area, c.delivery_address, 'sender');
           hide();
           updateNewOrder();
+          if (!gift0()) loadSavedAddresses();
         });
       });
     }
@@ -2493,12 +2610,14 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
         }
       }
       const pickup = noPickup();
-      document.getElementById('noAddress').hidden = pickup;
+      document.getElementById('noAddressWrap').hidden = pickup;
+      document.getElementById('noAddrLabel').textContent = gift0() ? "🎁 Receiver's address" : 'Delivery address';
       document.getElementById('noGiftRow').hidden = pickup;
       const gift = !pickup && document.getElementById('noGift').checked;
       document.getElementById('noGiftFields').hidden = !gift;
       // Gifts are paid by Fawran: switch to it once when the box is ticked.
       if (gift && !noGiftWasOn) document.getElementById('noPayment').value = 'fawran';
+      if (gift !== noGiftWasOn) giftAddressSwitch(gift);
       noGiftWasOn = gift;
       document.getElementById('noFeeField').hidden = pickup;
 
@@ -2581,6 +2700,23 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       const message = document.getElementById('noMessage');
       message.textContent = '';
       message.classList.remove('ok');
+      if (button.dataset.no === 'addr-use') {
+        const a = savedAddrs[Number(button.dataset.i)];
+        if (a) fillAddress(a.delivery_area, a.delivery_address, gift0() ? 'receiver' : 'sender');
+        updateNewOrder();
+        return;
+      }
+      if (button.dataset.no === 'addr-del') {
+        const a = savedAddrs[Number(button.dataset.i)];
+        if (!a || !confirm(`Remove this saved address?\n\n${a.delivery_area}, ${a.delivery_address.replace(/\n/g, ', ')}`)) return;
+        adminSupabase.rpc('delete_customer_address', { p_id: a.id }).then(({ error }) => {
+          if (error) { document.getElementById('noAddrMsg').textContent = error.message; return; }
+          savedFor = '';
+          loadSavedAddresses();
+        });
+        return;
+      }
+      if (button.dataset.no === 'addr-save') { saveAddressNow(); return; }
       if (button.dataset.no === 'cancel-edit') {
         editingOrder = null;
         activeFilter = 'all';
