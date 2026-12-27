@@ -2204,6 +2204,7 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       'Porto Arabia': 'The Pearl', 'Fox Hills': 'Lusail', 'Lusail Marina': 'Lusail'
     };
 
+    const HIDDEN_ON_NEW_ORDER = /^(christmas box|national day box) —/i;
     async function loadCatalog() {
       const { data, error } = await adminSupabase
         .from('products')
@@ -2243,8 +2244,11 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       })) : [];
       noGiftWasOn = !!(edit && edit.is_gift);
       const option = v => `<option value="${v.id}" ${v.soldOut ? 'disabled' : ''}>${escapeHtml(v.label)} · ${qar(v.price)}${v.soldOut ? ' (sold out)' : ''}</option>`;
-      const b2bItems = catalog.filter(v => v.b2b);
-      const options = catalog.filter(v => !v.b2b).map(option).join('')
+      // Christmas and National Day boxes are left off this list (still on the till
+      // and on orders that already have them).
+      const listed = catalog.filter(v => !HIDDEN_ON_NEW_ORDER.test(v.label));
+      const b2bItems = listed.filter(v => v.b2b);
+      const options = listed.filter(v => !v.b2b).map(option).join('')
         + (b2bItems.length ? `<optgroup label="B2B · wholesale prices">${b2bItems.map(option).join('')}</optgroup>` : '');
 
       content.innerHTML = `
