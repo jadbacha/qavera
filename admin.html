@@ -570,6 +570,7 @@
       { key: 'delivered', label: 'Delivered', match: o => !isShopSale(o) && o.status === 'delivered' },
       { key: 'cancelled', label: 'Cancelled', match: o => o.status === 'cancelled' },
       { key: 'shop', label: 'Shop sales', match: o => isShopSale(o) && o.status !== 'cancelled' },
+      { key: 'b2b', label: 'B2B', match: o => isB2BOrder(o) },
       { key: 'all', label: 'All', match: () => true },
       { key: 'search', label: '🔍 Customers', match: () => false },
       { key: 'stock', label: 'Stock', match: () => false },
@@ -592,7 +593,8 @@
       { label: 'Bites', match: p => p.category === 'bites' },
       { label: 'Pâtes de fruits', match: p => p.category === 'pates' },
       { label: 'Custom design', match: p => p.category === 'custom' },
-      { label: 'Other', match: p => !!p.category && !['assorted', 'slabs', 'spreads', 'infused', 'mendiant', 'bites', 'pates', 'custom'].includes(p.category) }
+      { label: 'B2B (wholesale)', match: p => p.category === 'b2b' },
+      { label: 'Other', match: p => !!p.category && !['assorted', 'slabs', 'spreads', 'infused', 'mendiant', 'bites', 'pates', 'custom', 'b2b'].includes(p.category) }
     ];
 
     const PAYMENT_LABELS = {
@@ -1302,6 +1304,16 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       }
       const filter = FILTERS.find(f => f.key === activeFilter);
       const visible = orders.filter(o => dayMatch(o) && filter.match(o));
+      if (activeFilter === 'b2b') {
+        const live = visible.filter(o => o.status !== 'cancelled');
+        content.innerHTML = `<div class="notice b2b-head"><h2>B2B · wholesale</h2>
+          <p>Prices: Chocolate Bonbons <b>QAR 4.50 per piece</b> · Assorted Wrapped <b>QAR 210 per kg</b> · Assorted Unwrapped <b>QAR 160 per kg</b>.
+          On <b>+ New order</b>, they're at the bottom of the product list under "B2B · wholesale prices" (Qty = pieces or kg).</p>
+          <p>${live.length} B2B order${live.length === 1 ? '' : 's'}${(dayFrom || dayTo) ? ` for ${escapeHtml(rangeLabel())}` : ' in the latest orders'} · total ${qar(live.reduce((sum, o) => sum + Number(o.total || 0), 0))}</p>
+          <button type="button" class="action primary" data-b2b-new>+ New B2B order</button></div>
+          ${visible.length ? `<div class="order-list">${visible.map(renderOrder).join('')}</div>` : ''}`;
+        return;
+      }
       // To do: soonest delivery / pickup first.
       if (activeFilter === 'active') {
         visible.sort((a, b) => String(a.scheduled_date || '9999') .localeCompare(String(b.scheduled_date || '9999'))
@@ -1367,6 +1379,8 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       areaKmCache[key] = found;
       return found;
     }
+    // B2B: an order with any wholesale (B2B …) product.
+    const isB2BOrder = o => (o.order_items || []).some(i => /^b2b\b/i.test(String(i.product_name || '').trim()));
     const isRabbanDelivery = o => !isShopSale(o) && !isPickup(o);
     // Rabban's km for an order: what we saved from Rabban, else the area's distance.
     function rabbanKm(o) {
@@ -2193,7 +2207,7 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
     async function loadCatalog() {
       const { data, error } = await adminSupabase
         .from('products')
-        .select('id, name, in_stock, product_variants(id, name, price, active, pieces)')
+        .select('id, name, category, in_stock, product_variants(id, name, price, active, pieces)')
         .eq('active', true)
         .order('name');
       if (error) throw error;
@@ -2201,7 +2215,7 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
         .filter(v => v.active !== false)
         .sort((a, b) => Number(a.price) - Number(b.price))
         .map(v => ({
-          id: v.id, label: `${p.name} — ${v.name}`, price: Number(v.price), soldOut: p.in_stock === false,
+          id: v.id, label: `${p.name} — ${v.name}`, price: Number(v.price), soldOut: p.in_stock === false, b2b: p.category === 'b2b',
           pieces: Number(v.pieces) || 0, flavours: Number(v.pieces) ? (BOX_FLAVOURS[p.name] || null) : null
         })));
     }
@@ -2228,7 +2242,10 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
         discount: discountFromLabel(i.discount_label, i.discount_amount)
       })) : [];
       noGiftWasOn = !!(edit && edit.is_gift);
-      const options = catalog.map(v => `<option value="${v.id}" ${v.soldOut ? 'disabled' : ''}>${escapeHtml(v.label)} · ${qar(v.price)}${v.soldOut ? ' (sold out)' : ''}</option>`).join('');
+      const option = v => `<option value="${v.id}" ${v.soldOut ? 'disabled' : ''}>${escapeHtml(v.label)} · ${qar(v.price)}${v.soldOut ? ' (sold out)' : ''}</option>`;
+      const b2bItems = catalog.filter(v => v.b2b);
+      const options = catalog.filter(v => !v.b2b).map(option).join('')
+        + (b2bItems.length ? `<optgroup label="B2B · wholesale prices">${b2bItems.map(option).join('')}</optgroup>` : '');
 
       content.innerHTML = `
         <form class="new-order" id="newOrderForm" novalidate>
@@ -3000,6 +3017,7 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       if (save && !save.disabled) save.click();
     });
     content.addEventListener('click', event => {
+      if (event.target.closest('[data-b2b-new]')) { activeFilter = 'new'; editingOrder = null; content.innerHTML = ''; render(); return; }
       if (event.target.closest('#newOrderForm')) { newOrderClick(event); return; }
       if (event.target.closest('#areasPanel')) { areasClick(event); return; }
       if (event.target.closest('#salesPanel')) { salesClick(event); return; }
