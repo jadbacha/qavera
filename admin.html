@@ -2205,6 +2205,14 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
     };
 
     const HIDDEN_ON_NEW_ORDER = /^(christmas box|national day box) —/i;
+    // Sections of the product list (same order as the till).
+    const NEW_ORDER_SECTIONS = [
+      ['', 'Boxes'], ['occasion', 'Occasion boxes'], ['assorted', 'Wrapped chocolate'], ['slabs', 'Slabs'],
+      ['spreads', 'Spreads'], ['bites', 'Bites'], ['infused', 'Infused chocolate'], ['mendiant', 'Mendiant'],
+      ['pates', 'Pâtes de fruits'], ['custom', 'Custom design'], ['the home', 'The Home'], ['other', 'Other'],
+      ['b2b', 'B2B · wholesale prices']
+    ];
+    const newOrderSection = v => NEW_ORDER_SECTIONS.some(([key]) => key && key === v.category) ? v.category : (v.category ? 'other' : '');
     async function loadCatalog() {
       const { data, error } = await adminSupabase
         .from('products')
@@ -2217,6 +2225,7 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
         .sort((a, b) => Number(a.price) - Number(b.price))
         .map(v => ({
           id: v.id, label: `${p.name} — ${v.name}`, price: Number(v.price), soldOut: p.in_stock === false, b2b: p.category === 'b2b',
+          category: String(p.category || '').trim().toLowerCase(),
           pieces: Number(v.pieces) || 0, flavours: Number(v.pieces) ? (BOX_FLAVOURS[p.name] || null) : null
         })));
     }
@@ -2247,9 +2256,10 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       // Christmas and National Day boxes are left off this list (still on the till
       // and on orders that already have them).
       const listed = catalog.filter(v => !HIDDEN_ON_NEW_ORDER.test(v.label));
-      const b2bItems = listed.filter(v => v.b2b);
-      const options = listed.filter(v => !v.b2b).map(option).join('')
-        + (b2bItems.length ? `<optgroup label="B2B · wholesale prices">${b2bItems.map(option).join('')}</optgroup>` : '');
+      const options = NEW_ORDER_SECTIONS.map(([key, title]) => {
+        const items = listed.filter(v => newOrderSection(v) === key);
+        return items.length ? `<optgroup label="${escapeHtml(title)}">${items.map(option).join('')}</optgroup>` : '';
+      }).join('');
 
       content.innerHTML = `
         <form class="new-order" id="newOrderForm" novalidate>
