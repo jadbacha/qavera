@@ -1,4 +1,4 @@
--- QAVERA: B2B Custom Design Bonbons, QAR 6 per piece (admin page only).
+-- QAVERA: B2B Custom Design Bonbons, QAR 7 per piece (admin page only).
 -- Paste into Supabase SQL Editor and click Run. Safe to run more than once.
 
 begin;
@@ -34,7 +34,7 @@ begin
 end;
 $function$;
 
-select pg_temp.qv_add('B2B Custom Design Bonbons', 'b2b', '1 piece', 6);
+select pg_temp.qv_add('B2B Custom Design Bonbons', 'b2b', '1 piece', 7);
 
 commit;
 

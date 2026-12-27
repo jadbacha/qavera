@@ -1307,7 +1307,7 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       if (activeFilter === 'b2b') {
         const live = visible.filter(o => o.status !== 'cancelled');
         content.innerHTML = `<div class="notice b2b-head"><h2>B2B · wholesale</h2>
-          <p>Prices: Chocolate Bonbons <b>QAR 4.50 per piece</b> · Custom Design Bonbons <b>QAR 6 per piece</b> · Assorted Wrapped <b>QAR 210 per kg</b> · Assorted Unwrapped <b>QAR 160 per kg</b>.
+          <p>Prices: Chocolate Bonbons <b>QAR 4.50 per piece</b> · Custom Design Bonbons <b>QAR 7 per piece</b> · Assorted Wrapped <b>QAR 210 per kg</b> · Assorted Unwrapped <b>QAR 160 per kg</b>.
           On <b>+ New order</b>, they're at the bottom of the product list under "B2B · wholesale prices" (Qty = pieces or kg).</p>
           <p>${live.length} B2B order${live.length === 1 ? '' : 's'}${(dayFrom || dayTo) ? ` for ${escapeHtml(rangeLabel())}` : ' in the latest orders'} · total ${qar(live.reduce((sum, o) => sum + Number(o.total || 0), 0))}</p>
           <button type="button" class="action primary" data-b2b-new>+ New B2B order</button></div>
