@@ -1459,7 +1459,7 @@ ${escapeHtml(order.delivery_address)}</div>${order.location_link ? `<a class="lo
       const all = [];
       for (let start = 0; ; start += 1000) {
         const { data, error } = await adminSupabase.from('orders')
-          .select('id, order_number, created_at, source, status, fulfillment_type, scheduled_date, time_slot, customer_name, customer_phone, delivery_area, delivery_fee, courier_km' + (rabbanHasMaps ? ', maps_km, location_link' : ''))
+          .select('id, order_number, created_at, source, status, fulfillment_type, scheduled_date, time_slot, customer_name, customer_phone, delivery_area, delivery_fee, courier_km, payment_method, total' + (rabbanHasMaps ? ', maps_km, location_link' : ''))
           .eq('fulfillment_type', 'delivery').eq('status', 'delivered')
           .gte('scheduled_date', from).lte('scheduled_date', to)
           .order('scheduled_date').order('order_number')
@@ -1572,6 +1572,9 @@ ${escapeHtml(order.delivery_address)}</div>${order.location_link ? `<a class="lo
       if (!list.includes(rabbanMonth)) list.push(rabbanMonth);
       return list.map(ym => `<option value="${ym}" ${ym === rabbanMonth ? 'selected' : ''}>${escapeHtml(monthName(ym))}</option>`).join('');
     }
+    // How the customer pays, for Rabban: Cash (driver collects), Card (driver's card machine) or Prepaid.
+    const rabbanPayment = o => o.payment_method === 'cash_on_delivery' ? 'Cash'
+      : o.payment_method === 'card_on_delivery' ? 'Card' : 'Prepaid';
     // Weeks to choose from: this week back to the first week of 2026.
     function rabbanWeekOptions() {
       const list = [];
@@ -1633,10 +1636,12 @@ ${escapeHtml(order.delivery_address)}</div>${order.location_link ? `<a class="lo
       const cell = v => typeof v === 'number' ? String(v) : `"${String(v ?? '').replace(/"/g, '""')}"`;
       const lines = [
         [`QAVERA · Rabban deliveries · ${rabbanRange().label}`], [],
-        ['Date', 'Order', 'Customer', 'Phone', 'Area', 'Km', 'Km from', 'Rabban (QAR)', 'Customer paid delivery (QAR)'],
+        ['Date', 'Order', 'Customer', 'Phone', 'Area', 'Km', 'Km from', 'Rabban (QAR)', 'Payment', 'Cash to collect (QAR)'],
         ...rows.map(r => [r.o.scheduled_date, r.o.order_number, r.o.customer_name, r.o.customer_phone, r.o.delivery_area,
-          r.km ?? '', r.from === 'rabban' ? 'Rabban' : r.from === 'maps' ? 'Google Maps (pin)' : r.from === 'area' ? 'Area estimate' : 'Unknown', r.cost ?? '', Number(r.o.delivery_fee || 0)]),
-        [], ['Total', '', '', '', '', '', '', rows.reduce((t, r) => t + (r.cost || 0), 0), rows.reduce((t, r) => t + Number(r.o.delivery_fee || 0), 0)]
+          r.km ?? '', r.from === 'rabban' ? 'Rabban' : r.from === 'maps' ? 'Google Maps (pin)' : r.from === 'area' ? 'Area estimate' : 'Unknown', r.cost ?? '',
+          rabbanPayment(r.o), rabbanPayment(r.o) === 'Cash' ? Number(r.o.total || 0) : '']),
+        [], ['Total', '', '', '', '', '', '', rows.reduce((t, r) => t + (r.cost || 0), 0), '',
+          rows.filter(r => rabbanPayment(r.o) === 'Cash').reduce((t, r) => t + Number(r.o.total || 0), 0)]
       ];
       const blob = new Blob(['\ufeff' + lines.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
       const link = document.createElement('a');
