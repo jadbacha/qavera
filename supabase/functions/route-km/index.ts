@@ -81,15 +81,34 @@ function findAddress(raw: string): string | null {
   return null;
 }
 
+// Google's pages escape links inside scripts: \u003d, \u0026, \/ and &amp;
+const unescapePage = (t: string) => t
+  .replace(/\\u003d/gi, "=").replace(/\\u0026/gi, "&").replace(/\\u002f/gi, "/").replace(/\\\//g, "/").replace(/&amp;/g, "&");
+
+// A Google Maps link written inside a page (meta refresh, script redirect, canonical link).
+function linkInPage(page: string, current: string): string | null {
+  const meta = page.match(/http-equiv=["']?refresh["']?[^>]*content=["'][^"']*url=([^"'>]+)/i);
+  if (meta) return meta[1].trim();
+  const re = /https?:\/\/(?:www\.)?(?:google\.[a-z.]+\/maps[^"'\s<>\\]*|maps\.google\.[a-z.]+\/[^"'\s<>\\]*)/gi;
+  for (const m of page.matchAll(re)) {
+    const link = m[0];
+    if (link !== current && (findPoint(link) || findAddress(link) || /\/maps\/(?:place|search|dir)\//.test(link) || /[?&]q=/.test(link))) return link;
+  }
+  return null;
+}
+
 // Follows short links (maps.app.goo.gl, goo.gl/maps) until a pin shows up.
-async function resolvePlace(input: string): Promise<Place | null> {
+// trail: the pages visited, written to the function's Logs to see what Google answered.
+async function resolvePlace(input: string, trail: string[] = []): Promise<Place | null> {
   const direct = findPoint(input);
   if (direct) return direct;
   if (!/^https?:\/\//i.test(input.trim())) return input.trim().length > 3 ? { address: input.trim() } : null;
 
   let url = input.trim();
   let lastAddress: string | null = findAddress(url);
-  for (let hop = 0; hop < 8; hop++) {
+  const seen = new Set<string>();
+  for (let hop = 0; hop < 10 && !seen.has(url); hop++) {
+    seen.add(url);
     const res = await fetch(url, {
       redirect: "manual",
       headers: {
@@ -100,18 +119,28 @@ async function resolvePlace(input: string): Promise<Place | null> {
       },
     });
     const location = res.headers.get("location");
+    trail.push(`${res.status} ${url.slice(0, 160)}`);
     if (location && res.status >= 300 && res.status < 400) {
       await res.body?.cancel();
       url = new URL(location, url).toString();
       const p = findPoint(url);
-      if (p) return p;
+      if (p) { trail.push(`pin in ${url.slice(0, 160)}`); return p; }
       lastAddress = findAddress(url) || lastAddress;
       continue;
     }
-    const body = res.ok ? await res.text() : "";
+    const body = res.ok ? unescapePage((await res.text()).slice(0, 600000)) : "";
     if (!res.ok) await res.body?.cancel();
-    const p = findPoint(url) || findPoint(body.slice(0, 400000));
-    if (p) return p;
+    const p = findPoint(url) || findPoint(body);
+    if (p) { trail.push("pin in page"); return p; }
+    const next = body && linkInPage(body, url);
+    if (next) {
+      const q = findPoint(next);
+      if (q) { trail.push(`pin in page link ${next.slice(0, 160)}`); return q; }
+      lastAddress = findAddress(next) || lastAddress;
+      url = new URL(next, url).toString();
+      continue;
+    }
+    trail.push(`no pin; page starts: ${body.replace(/\s+/g, " ").slice(0, 200)}`);
     break;
   }
   return lastAddress ? { address: lastAddress } : null;
@@ -157,7 +186,9 @@ Deno.serve(async (req) => {
     const input = String(link || "").trim().slice(0, 2000);
     if (!input) return reply({ error: "Paste the Google Maps link first." }, 400);
 
-    const place = await resolvePlace(input);
+    const trail: string[] = [];
+    const place = await resolvePlace(input, trail);
+    console.log("route-km link:", input, "\n" + trail.join("\n"), "\n->", JSON.stringify(place));
     if (!place) return reply({ error: "No location found in this link. Ask the customer to share their location on WhatsApp or send a Google Maps pin." }, 422);
     if ("lat" in place && !inQatar(place)) return reply({ error: "This pin is not in Qatar. Check the link." }, 422);
 
