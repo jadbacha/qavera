@@ -83,6 +83,7 @@ function findAddress(raw: string): string | null {
 
 // Google's pages escape links inside scripts: \u003d, \u0026, \/ and &amp;
 const unescapePage = (t: string) => t
+  .replace(/\\x([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
   .replace(/\\u003d/gi, "=").replace(/\\u0026/gi, "&").replace(/\\u002f/gi, "/").replace(/\\\//g, "/").replace(/&amp;/g, "&");
 
 // A Google Maps link written inside a page (meta refresh, script redirect, canonical link).
@@ -109,10 +110,13 @@ async function resolvePlace(input: string, trail: string[] = []): Promise<Place 
   const seen = new Set<string>();
   for (let hop = 0; hop < 10 && !seen.has(url); hop++) {
     seen.add(url);
+    // Short links answer a plain client with a redirect to the map, but a browser with a page.
+    const short = /^https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl)\//i.test(url);
     const res = await fetch(url, {
       redirect: "manual",
       headers: {
-        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+        "User-Agent": short && hop < 2 ? "curl/8.5.0"
+          : "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
         "Accept-Language": "en",
         // Skip Google's cookie-consent page (shown to servers in Europe).
         "Cookie": "CONSENT=YES+cb.20210720-07-p0.en+FX+410; SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg",
@@ -140,7 +144,11 @@ async function resolvePlace(input: string, trail: string[] = []): Promise<Place 
       url = new URL(next, url).toString();
       continue;
     }
-    trail.push(`no pin; page starts: ${body.replace(/\s+/g, " ").slice(0, 200)}`);
+    // A short link's page with nothing usable: ask again as a browser once.
+    if (short && hop < 2) { seen.delete(url); hop = 1; trail.push("page instead of a redirect; asking again"); continue; }
+    const links = [...body.matchAll(/https?:\/\/[^"'\s<>\\)]+/g)].map(m => m[0]).filter(l => !/gstatic|googleapis|w3\.org|schema\.org/.test(l));
+    trail.push(`no pin; links in page: ${[...new Set(links)].slice(0, 12).join(" | ") || "none"}`);
+    trail.push(`page starts: ${body.replace(/\s+/g, " ").slice(0, 300)}`);
     break;
   }
   return lastAddress ? { address: lastAddress } : null;
