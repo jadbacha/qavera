@@ -88,3 +88,21 @@ change them on the website side (products / product_variants), not in the till.
 The Mac installer is built by GitHub: **qavera-pos → Actions → Build Mac app → latest run →
 Artifacts → QAVERA-POS-mac**. Use the `arm64` file on Apple-silicon Macs (M1 or newer) and
 the other one on Intel Macs. The first time, open it with right-click → **Open**.
+
+## Google Maps km on orders (admin New order → Location)
+
+Paste the customer's Google Maps pin on the New order form: the admin page shows the
+driving km from the shop and Rabban's price, saves both on the order, and the Rabban tab
+uses that km (unless Rabban's own km is typed in).
+
+1. **Google key** (once): in console.cloud.google.com create a project, add a billing
+   account, then **APIs & Services → Library → Routes API → Enable**. Then **Credentials →
+   Create credentials → API key**; edit the key and under **API restrictions** choose
+   **Restrict key → Routes API**. Optional: **Routes API → Quotas** to cap requests per day.
+2. Supabase → **Edge Functions → Secrets**: add `GOOGLE_MAPS_API_KEY` with the key.
+3. Supabase → **Edge Functions → Deploy a new function**, name it `route-km`, paste
+   `supabase/functions/route-km/index.ts`, **Deploy** (keep "Verify JWT" on).
+4. Run `070_order_location.sql` in the SQL Editor.
+
+The shop's position is read from its Google Maps link. If the km look wrong, add the secret
+`SHOP_LOCATION` as `lat,lng` (for example `25.2854,51.5310`).
