@@ -446,6 +446,13 @@
     .addr-save { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: .82rem; }
     .addr-save input { width: 200px; font: inherit; padding: 6px 8px; border: 1px solid var(--border); background: #fff; }
     .addr-save .addr-msg { color: var(--text-muted); }
+    .loc-field { margin-top: 10px; }
+    .loc-row { display: flex; gap: 8px; }
+    .loc-row input { flex: 1; min-width: 0; }
+    .loc-msg { font-size: .84rem; color: var(--text-muted); margin-top: 6px; min-height: 1.2em; }
+    .loc-msg b { color: var(--text-dark); }
+    .loc-msg.err { color: #a3352a; }
+    .loc-link { display: inline-block; margin-top: 6px; font-size: .84rem; color: inherit; }
     .no-check { display: flex; align-items: center; gap: 8px; font-size: .9rem; cursor: pointer; }
     .no-flavours { border: 1px solid var(--border); background: #fff; padding: 12px 14px; display: grid; gap: 6px; }
     .no-flavours[hidden] { display: none; }
@@ -1191,7 +1198,7 @@
               <div class="block">The QAVERA shop</div>` : isPickup(order) ? `<div class="block-label" style="margin-top:16px;">Pickup</div>
               <div class="block">Customer collects from the shop</div>` : `<div class="block-label" style="margin-top:16px;">Deliver to</div>
               <div class="block address">${escapeHtml(order.delivery_area)}
-${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
+${escapeHtml(order.delivery_address)}</div>${order.location_link ? `<a class="loc-link" href="${escapeHtml(/^https?:\/\//i.test(order.location_link) ? order.location_link : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.location_link)}`)}" target="_blank" rel="noopener">📍 Open location in Google Maps</a>` : ''}${rabbanLine(order)}`}
               ${order.notes ? `<div class="block muted" style="margin-top:6px;">Notes: ${escapeHtml(order.notes)}</div>` : ''}
             </div>
 
@@ -1382,9 +1389,10 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
     // B2B: an order with any wholesale (B2B …) product.
     const isB2BOrder = o => (o.order_items || []).some(i => /^b2b\b/i.test(String(i.product_name || '').trim()));
     const isRabbanDelivery = o => !isShopSale(o) && !isPickup(o);
-    // Rabban's km for an order: what we saved from Rabban, else the area's distance.
+    // Rabban's km for an order: what we saved from Rabban, else the Google Maps km of the pin, else the area's distance.
     function rabbanKm(o) {
       if (o.courier_km != null) return { km: Number(o.courier_km), from: 'rabban' };
+      if (o.maps_km != null) return { km: Number(o.maps_km), from: 'maps' };
       const km = areaKmFor(o.delivery_area);
       return km != null ? { km, from: 'area' } : { km: null, from: 'none' };
     }
@@ -1393,7 +1401,7 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       const { km, from } = rabbanKm(o);
       const cost = rabbanPrice(km);
       return `<div class="rabban-line" data-rabban="${o.id}">
-        <span>Rabban: <b>${km != null ? `${km} km · ${qar(cost)}` : 'distance unknown'}</b> <small>${from === 'rabban' ? '(Rabban\'s km)' : from === 'area' ? '(area estimate)' : '(type Rabban\'s km)'}</small></span>
+        <span>Rabban: <b>${km != null ? `${km} km · ${qar(cost)}` : 'distance unknown'}</b> <small>${from === 'rabban' ? '(Rabban\'s km)' : from === 'maps' ? '(Google Maps, from the pin)' : from === 'area' ? '(area estimate)' : '(type Rabban\'s km)'}</small></span>
         <button type="button" class="rabban-edit" data-rabban-edit="${o.id}">${from === 'rabban' ? 'Change km' : 'Enter Rabban km'}</button>
       </div>`;
     }
@@ -1443,6 +1451,7 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       return { from: `${rabbanMonth}-01`, to: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10), label: monthName(rabbanMonth), key: rabbanMonth };
     }
     let rabbanOrders = null;
+    let rabbanHasMaps = true;
     async function renderRabban() {
       content.innerHTML = '<div id="rabbanPanel"><div class="notice"><p>Loading Rabban deliveries…</p></div></div>';
       await loadAreaKm();
@@ -1450,11 +1459,12 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       const all = [];
       for (let start = 0; ; start += 1000) {
         const { data, error } = await adminSupabase.from('orders')
-          .select('id, order_number, created_at, source, status, fulfillment_type, scheduled_date, time_slot, customer_name, customer_phone, delivery_area, delivery_fee, courier_km')
+          .select('id, order_number, created_at, source, status, fulfillment_type, scheduled_date, time_slot, customer_name, customer_phone, delivery_area, delivery_fee, courier_km' + (rabbanHasMaps ? ', maps_km, location_link' : ''))
           .eq('fulfillment_type', 'delivery').eq('status', 'delivered')
           .gte('scheduled_date', from).lte('scheduled_date', to)
           .order('scheduled_date').order('order_number')
           .range(start, start + 999);
+        if (error && rabbanHasMaps && /maps_km|location_link/.test(error.message || '')) { rabbanHasMaps = false; start -= 1000; continue; }  // 070 not run yet
         if (error) {
           document.getElementById('rabbanPanel').innerHTML = `<div class="notice"><h2>Could not load deliveries</h2><p>${escapeHtml(/courier_km/.test(error.message) ? 'Run 064_rabban_cost.sql in Supabase, then refresh this page.' : error.message)}</p></div>`;
           return;
@@ -1520,7 +1530,7 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
           <tfoot><tr><td>${custom ? 'Total' : 'Month total'}</td><td class="r">${rows.length}</td><td class="r">${qar(total)}</td><td class="r">${qar(customerPaid)}</td><td class="r">${qar(customerPaid - total)}</td></tr></tfoot>
         </table></div>
         <p class="stock-intro">A week that starts or ends outside ${custom ? 'these dates' : escapeHtml(range.label)} shows only its days ${custom ? 'between them' : 'in the month'}. Click a week to see its deliveries.</p>` : ''}
-        <p class="stock-intro">Delivered orders with a delivery date in this ${period} (not pickups, shop sales or cancelled orders). Km is the area's distance from the shop unless Rabban's km was entered; click "Enter Rabban km" on a line to correct it. Rabban's price: up to 15 km QAR 15 · 25 km 18 · 35 km 23 · 50 km 30 · 70 km 35 · over 70 km 40.</p>
+        <p class="stock-intro">Delivered orders with a delivery date in this ${period} (not pickups, shop sales or cancelled orders). Km is Rabban's km if it was entered, else the Google Maps km of the order's location pin, else the area's distance from the shop; click "Enter Rabban km" on a line to correct it. Rabban's price: up to 15 km QAR 15 · 25 km 18 · 35 km 23 · 50 km 30 · 70 km 35 · over 70 km 40.</p>
         ${unknown ? `<p class="sales-filter-note"><b>${unknown} deliver${unknown === 1 ? 'y has' : 'ies have'} no distance</b> (area not on the list): enter Rabban's km so ${unknown === 1 ? 'it is' : 'they are'} counted.</p>` : ''}
         <div class="sales-actions"><button type="button" class="action" data-rabban-csv>Download for Excel (CSV)</button><button type="button" class="action" data-rabban-print>Print</button></div>
         ${rows.length ? `<div class="sales-table-wrap"><table class="sales-table">
@@ -1530,12 +1540,12 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
             <td>${escapeHtml(r.o.order_number)}</td>
             <td>${escapeHtml(r.o.customer_name || '')}</td>
             <td>${escapeHtml(r.o.delivery_area || '')}</td>
-            <td class="r">${r.km != null ? r.km : '—'}${r.from === 'rabban' ? ' ✓' : ''}</td>
+            <td class="r">${r.km != null ? r.km : '—'}${r.from === 'rabban' ? ' ✓' : r.from === 'maps' ? ' 📍' : ''}</td>
             <td class="r">${r.cost != null ? qar(r.cost) : '—'}</td>
             <td class="r">${qar(r.o.delivery_fee)}</td>
             <td><span data-rabban="${r.o.id}"><button type="button" class="rabban-edit" data-rabban-edit="${r.o.id}">${r.from === 'rabban' ? 'Change km' : 'Enter Rabban km'}</button></span></td>
           </tr>`).join('')}</tbody>
-          <tfoot><tr><td colspan="5">Total · ✓ = Rabban's km entered</td><td class="r">${qar(total)}</td><td class="r">${qar(customerPaid)}</td><td></td></tr></tfoot>
+          <tfoot><tr><td colspan="5">Total · ✓ = Rabban's km entered · 📍 = Google Maps km from the pin</td><td class="r">${qar(total)}</td><td class="r">${qar(customerPaid)}</td><td></td></tr></tfoot>
         </table></div>` : `<div class="notice"><p>${range.from > range.to ? 'The "From" date is after the "To" date.' : `No delivered orders in this ${period}.`}</p></div>`}`;
       if (custom) {
         ['rabbanFrom', 'rabbanTo'].forEach(id => document.getElementById(id).addEventListener('change', e => {
@@ -1625,7 +1635,7 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
         [`QAVERA · Rabban deliveries · ${rabbanRange().label}`], [],
         ['Date', 'Order', 'Customer', 'Phone', 'Area', 'Km', 'Km from', 'Rabban (QAR)', 'Customer paid delivery (QAR)'],
         ...rows.map(r => [r.o.scheduled_date, r.o.order_number, r.o.customer_name, r.o.customer_phone, r.o.delivery_area,
-          r.km ?? '', r.from === 'rabban' ? 'Rabban' : r.from === 'area' ? 'Area estimate' : 'Unknown', r.cost ?? '', Number(r.o.delivery_fee || 0)]),
+          r.km ?? '', r.from === 'rabban' ? 'Rabban' : r.from === 'maps' ? 'Google Maps (pin)' : r.from === 'area' ? 'Area estimate' : 'Unknown', r.cost ?? '', Number(r.o.delivery_fee || 0)]),
         [], ['Total', '', '', '', '', '', '', rows.reduce((t, r) => t + (r.cost || 0), 0), rows.reduce((t, r) => t + Number(r.o.delivery_fee || 0), 0)]
       ];
       const blob = new Blob(['\ufeff' + lines.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
@@ -2404,6 +2414,10 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
               <div class="no-field"><label for="noBuilding">Building / villa</label><input id="noBuilding"></div>
               <div class="no-field"><label for="noApartment">Apartment / floor</label><input id="noApartment"></div>
             </div>
+            <div class="no-field loc-field"><label for="noLocation">Location · Google Maps link (for the exact km)</label>
+              <div class="loc-row"><input id="noLocation" placeholder="Paste the pin the customer sent on WhatsApp" autocomplete="off" inputmode="url"><button type="button" class="action" data-no="loc-km">Get km</button></div>
+              <div class="loc-msg" id="noLocMsg" role="status"></div>
+            </div>
             <div class="addr-save"><input id="noAddrLabelInput" placeholder="Label, e.g. Home, Office" maxlength="40" aria-label="Address label"><button type="button" class="action" data-no="addr-save">Save address</button><span class="addr-msg" id="noAddrMsg" role="status"></span></div>
             </div>
             <div class="no-grid">
@@ -2454,6 +2468,7 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       if (edit) fillEditForm(edit);
       setupCustomerLookup();
       setupSavedAddresses();
+      setupLocation();
       ['noName', 'noGiftName'].forEach(id => document.getElementById(id)?.addEventListener('blur', e => { e.target.value = nameCase(e.target.value); }));
       const itemDiscountInput = event => {
         const i = event.target.dataset.discValue ?? event.target.dataset.discMode;
@@ -2483,6 +2498,7 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
         set('noApartment', (raw.match(/Apartment \/ Floor:\s*(.*)$/m) || [])[1]?.trim());
         addrFrom = order.is_gift ? 'receiver' : 'sender';
         addrOwner = (order.is_gift ? order.gift_recipient_phone : order.customer_phone) || '';
+        setLocation(order.location_link || '', order.maps_km);
       }
       document.getElementById('noGift').checked = !!order.is_gift;
       set('noGiftName', order.gift_recipient_name);
@@ -2546,7 +2562,65 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
     const joinAddress = () => noValue('noStreet')
       + (noValue('noBuilding') ? `\nBuilding / Villa: ${noValue('noBuilding')}` : '')
       + (noValue('noApartment') ? `\nApartment / Floor: ${noValue('noApartment')}` : '');
-    function fillAddress(area, raw, from) {
+    // ---- Location: Google Maps pin -> driving km from the shop (Edge Function "route-km") ----
+    let noLoc = null;          // { link, km, minutes } for the pin in the field
+    let locTimer = null, locSeq = 0;
+    function showLoc() {
+      const msg = document.getElementById('noLocMsg');
+      if (!msg) return;
+      msg.classList.remove('err');
+      if (!noLoc || noLoc.km == null) { msg.textContent = ''; return; }
+      const href = /^https?:\/\//i.test(noLoc.link) ? noLoc.link : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(noLoc.link)}`;
+      msg.innerHTML = `📍 <b>${noLoc.km} km</b> driving from QAVERA${noLoc.minutes ? ` · about ${noLoc.minutes} min` : ''} · Rabban <b>${qar(rabbanPrice(noLoc.km))}</b> · <a href="${escapeHtml(href)}" target="_blank" rel="noopener">Open in Maps</a>`;
+    }
+    function setLocation(link, km) {
+      const input = document.getElementById('noLocation');
+      if (!input) return;
+      input.value = link || '';
+      noLoc = link ? { link, km: km != null ? Number(km) : null } : null;
+      showLoc();
+      if (link && km == null) getLocationKm();
+    }
+    async function getLocationKm() {
+      const msg = document.getElementById('noLocMsg');
+      const link = noValue('noLocation');
+      if (!link) { noLoc = null; showLoc(); return null; }
+      if (noLoc && noLoc.link === link && noLoc.km != null) { showLoc(); return noLoc.km; }
+      const seq = ++locSeq;
+      msg.classList.remove('err');
+      msg.textContent = 'Finding the distance on Google Maps…';
+      let data = null, problem = '';
+      try {
+        const res = await adminSupabase.functions.invoke('route-km', { body: { link } });
+        data = res.data;
+        if (res.error) {
+          const body = await res.error.context?.json?.().catch(() => null);
+          problem = body?.error || (/not found|404|Failed to send/i.test(res.error.message || '') ? 'Deploy the route-km function in Supabase first.' : res.error.message);
+        }
+      } catch (err) { problem = err.message || 'Could not reach Google Maps.'; }
+      if (seq !== locSeq || link !== noValue('noLocation')) return null;  // the link changed meanwhile
+      if (problem || !data || data.km == null) {
+        noLoc = { link, km: null };
+        msg.classList.add('err');
+        msg.textContent = problem || data?.error || 'Could not get the distance.';
+        return null;
+      }
+      noLoc = { link, km: Number(data.km), minutes: data.minutes };
+      showLoc();
+      return noLoc.km;
+    }
+    function setupLocation() {
+      const input = document.getElementById('noLocation');
+      if (!input) return;
+      input.addEventListener('input', () => {
+        clearTimeout(locTimer);
+        if (!input.value.trim()) { noLoc = null; showLoc(); return; }
+        locTimer = setTimeout(getLocationKm, 700);
+      });
+      input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); clearTimeout(locTimer); getLocationKm(); } });
+    }
+    function fillAddress(area, raw, from, link, km) {
+      setLocation(link || '', km);
       const parts = splitAddress(raw);
       document.getElementById('noArea').value = area || '';
       document.getElementById('noStreet').value = parts.street;
@@ -2559,6 +2633,7 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
     }
     function clearAddress() {
       ['noArea', 'noStreet', 'noBuilding', 'noApartment'].forEach(id => { document.getElementById(id).value = ''; });
+      setLocation('', null);
       document.getElementById('noFee').value = NO_DELIVERY_FEE;
       addrFrom = null;
     }
@@ -2579,7 +2654,7 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       box.innerHTML = `<div class="saved-title">Saved addresses for ${escapeHtml(who)}: tap one to use it</div>`
         + savedAddrs.map((a, i) => {
           const p = splitAddress(a.delivery_address);
-          const line = [a.delivery_area, p.street, p.building && `Bldg ${p.building}`, p.apartment && `Apt ${p.apartment}`].filter(Boolean).join(', ');
+          const line = [a.delivery_area, p.street, p.building && `Bldg ${p.building}`, p.apartment && `Apt ${p.apartment}`].filter(Boolean).join(', ') + (a.location_link ? ` · 📍${a.maps_km != null ? ` ${Number(a.maps_km)} km` : ''}` : '');
           return `<span class="addr-chip ${addrSame(a) ? 'on' : ''}"><button type="button" data-no="addr-use" data-i="${i}">${a.label ? `<b>${escapeHtml(a.label)}</b>` : ''}${escapeHtml(line)}</button><button type="button" data-no="addr-del" data-i="${i}" aria-label="Remove this address" title="Remove">×</button></span>`;
         }).join('');
       box.hidden = false;
@@ -2597,7 +2672,7 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       if (error && /customer_addresses/.test(error.message || '')) document.getElementById('noAddrMsg').textContent = 'Run 067_customer_addresses.sql in Supabase to save addresses.';
       // Nothing typed yet: use their last address.
       if (savedAddrs.length && !noValue('noArea') && !noValue('noStreet')) {
-        fillAddress(savedAddrs[0].delivery_area, savedAddrs[0].delivery_address, gift0() ? 'receiver' : 'sender');
+        fillAddress(savedAddrs[0].delivery_area, savedAddrs[0].delivery_address, gift0() ? 'receiver' : 'sender', savedAddrs[0].location_link, savedAddrs[0].maps_km);
       } else drawSavedAddresses();
     }
     function setupSavedAddresses() {
@@ -2619,10 +2694,11 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       if (phone.replace(/\D/g, '').length < 8) { msg.textContent = gift0() ? "Type the receiver's phone first." : 'Type the phone first.'; return; }
       if (!noValue('noArea') || !noValue('noStreet')) { msg.textContent = 'Type the area and address first.'; return; }
       const { error } = await adminSupabase.rpc('save_customer_address', {
-        p_phone: phone, p_area: noValue('noArea'), p_address: joinAddress(), p_label: noValue('noAddrLabelInput') || null
+        p_phone: phone, p_area: noValue('noArea'), p_address: joinAddress(), p_label: noValue('noAddrLabelInput') || null,
+        ...(noValue('noLocation') ? { p_location: noValue('noLocation'), p_km: noLoc && noLoc.link === noValue('noLocation') ? noLoc.km : null } : {})
       });
       if (error) {
-        msg.textContent = /save_customer_address/.test(error.message || '') ? 'Run 067_customer_addresses.sql in Supabase first.' : error.message;
+        msg.textContent = /save_customer_address/.test(error.message || '') ? (noValue('noLocation') ? 'Run 070_order_location.sql in Supabase first.' : 'Run 067_customer_addresses.sql in Supabase first.') : error.message;
         return;
       }
       msg.textContent = 'Saved ✓';
@@ -2828,9 +2904,17 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       const message = document.getElementById('noMessage');
       message.textContent = '';
       message.classList.remove('ok');
+      if (button.dataset.no === 'loc-km') {
+        clearTimeout(locTimer);
+        if (noLoc && noLoc.link === noValue('noLocation')) noLoc.km = noLoc.km ?? null;
+        if (noLoc && noLoc.km == null) noLoc = null;
+        if (!noValue('noLocation')) { document.getElementById('noLocMsg').textContent = 'Paste the Google Maps link first.'; return; }
+        getLocationKm();
+        return;
+      }
       if (button.dataset.no === 'addr-use') {
         const a = savedAddrs[Number(button.dataset.i)];
-        if (a) fillAddress(a.delivery_area, a.delivery_address, gift0() ? 'receiver' : 'sender');
+        if (a) fillAddress(a.delivery_area, a.delivery_address, gift0() ? 'receiver' : 'sender', a.location_link, a.maps_km);
         updateNewOrder();
         return;
       }
@@ -2990,11 +3074,22 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
         });
         if (promoError) console.warn('Could not record the offer code:', promoError);
       }
+      // Location pin and its Google Maps km.
+      let locNote = '';
+      const link = pickup ? '' : noValue('noLocation');
+      if (saved?.order_id && (link || editing?.location_link)) {
+        const km = link ? (noLoc && noLoc.link === link && noLoc.km != null ? noLoc.km : await getLocationKm()) : null;
+        const { error: locError } = await adminSupabase.rpc('admin_set_order_location', { p_order_id: saved.order_id, p_link: link || null, p_km: km });
+        if (locError) {
+          console.warn('Could not save the location:', locError);
+          locNote = /admin_set_order_location/.test(locError.message || '') ? ' · location not saved: run 070_order_location.sql in Supabase' : ` · location not saved: ${locError.message}`;
+        } else if (link && km == null) locNote = ' · location saved, but the km could not be found';
+      }
       editingOrder = null;
       salesOrders = null;
       activeFilter = editing ? 'all' : 'active';
       await loadOrders();
-      subtitle.textContent = `Order ${saved?.order_number || ''} ${editing ? 'updated' : 'added'} · total ${qar(saved?.total)}`;
+      subtitle.textContent = `Order ${saved?.order_number || ''} ${editing ? 'updated' : 'added'} · total ${qar(saved?.total)}${locNote}`;
     }
 
     async function deleteOrder(button) {
