@@ -1428,14 +1428,16 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
     }
 
     let rabbanMonth = qatarDayOffset(0).slice(0, 7);  // YYYY-MM
-    let rabbanMode = 'month';                         // 'week' or 'month'
+    let rabbanMode = 'month';                         // 'week', 'month' or 'range'
     // Weeks run Sunday to Saturday. weekStart('2026-12-29') -> '2026-12-27'
     const addDays = (day, n) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
     const weekStart = day => addDays(day, -new Date(`${day}T12:00:00Z`).getUTCDay());
     let rabbanWeek = weekStart(qatarDayOffset(0));    // YYYY-MM-DD (a Sunday)
     const shortDay = day => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
     const weekName = start => `${shortDay(start)} – ${shortDay(addDays(start, 6))} ${addDays(start, 6).slice(0, 4)}`;
+    let rabbanFrom = qatarDayOffset(0).slice(0, 8) + '01', rabbanTo = qatarDayOffset(0);  // From – To dates
     function rabbanRange() {
+      if (rabbanMode === 'range') return { from: rabbanFrom, to: rabbanTo, label: `${shortDay(rabbanFrom)} ${rabbanFrom.slice(0, 4)} – ${shortDay(rabbanTo)} ${rabbanTo.slice(0, 4)}`, key: `${rabbanFrom} to ${rabbanTo}` };
       if (rabbanMode === 'week') return { from: rabbanWeek, to: addDays(rabbanWeek, 6), label: `week of ${weekName(rabbanWeek)}`, key: `week ${rabbanWeek}` };
       const [y, m] = rabbanMonth.split('-').map(Number);
       return { from: `${rabbanMonth}-01`, to: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10), label: monthName(rabbanMonth), key: rabbanMonth };
@@ -1474,11 +1476,13 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       const unknown = rows.filter(r => r.cost == null).length;
       const customerPaid = rows.reduce((t, r) => t + Number(r.o.delivery_fee || 0), 0);
       const week = rabbanMode === 'week';
+      const custom = rabbanMode === 'range';
+      const period = week ? 'week' : custom ? 'period' : 'month';
       const range = rabbanRange();
       const atNow = week ? rabbanWeek >= weekStart(qatarDayOffset(0)) : rabbanMonth >= qatarDayOffset(0).slice(0, 7);
       // In the month view: what we owe Rabban for each week of the month.
       const weeks = [];
-      if (!week) {
+      if (!week && range.from <= range.to) {
         for (let w = weekStart(range.from); w <= range.to; w = addDays(w, 7)) {
           const inWeek = rows.filter(r => r.o.scheduled_date >= w && r.o.scheduled_date <= addDays(w, 6));
           weeks.push({ w, n: inWeek.length, cost: inWeek.reduce((t, r) => t + (r.cost || 0), 0), paid: inWeek.reduce((t, r) => t + Number(r.o.delivery_fee || 0), 0) });
@@ -1487,12 +1491,19 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       panel.innerHTML = `
         <div class="sales-bar">
           <button type="button" class="filter ${week ? 'active' : ''}" data-rabban-mode="week">Per week</button>
-          <button type="button" class="filter ${week ? '' : 'active'}" data-rabban-mode="month">Per month</button>
+          <button type="button" class="filter ${rabbanMode === 'month' ? 'active' : ''}" data-rabban-mode="month">Per month</button>
+          <button type="button" class="filter ${custom ? 'active' : ''}" data-rabban-mode="range">From – To dates</button>
           <span style="width:12px"></span>
-          <button type="button" class="filter" data-rabban-step="-1" aria-label="Previous ${week ? 'week' : 'month'}">‹</button>
+          ${custom ? `
+          <label class="caption" for="rabbanFrom">From</label>
+          <input type="date" id="rabbanFrom" class="month-select" value="${rabbanFrom}" min="2026-01-01" max="${qatarDayOffset(0)}">
+          <label class="caption" for="rabbanTo">To</label>
+          <input type="date" id="rabbanTo" class="month-select" value="${rabbanTo}" min="2026-01-01" max="${qatarDayOffset(0)}">
+          <button type="button" class="filter ${rabbanTo === qatarDayOffset(0) ? 'active' : ''}" data-rabban-today>To today</button>` : `
+          <button type="button" class="filter" data-rabban-step="-1" aria-label="Previous ${period}">‹</button>
           <select id="rabbanPeriod" class="month-select">${week ? rabbanWeekOptions() : rabbanMonthOptions()}</select>
-          <button type="button" class="filter" data-rabban-step="1" aria-label="Next ${week ? 'week' : 'month'}" ${atNow ? 'disabled' : ''}>›</button>
-          <button type="button" class="filter ${atNow ? 'active' : ''}" data-rabban-step="now">This ${week ? 'week' : 'month'}</button>
+          <button type="button" class="filter" data-rabban-step="1" aria-label="Next ${period}" ${atNow ? 'disabled' : ''}>›</button>
+          <button type="button" class="filter ${atNow ? 'active' : ''}" data-rabban-step="now">This ${period}</button>`}
         </div>
         <h2 class="sales-range">Rabban · ${escapeHtml(week ? `Week of ${weekName(rabbanWeek)}` : range.label)}</h2>
         <div class="sales-cards">
@@ -1506,10 +1517,10 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
             <td><a href="#" style="color:inherit" data-rabban-week="${x.w}">${escapeHtml(weekName(x.w))}</a></td>
             <td class="r">${x.n}</td><td class="r">${qar(x.cost)}</td><td class="r">${qar(x.paid)}</td><td class="r">${qar(x.paid - x.cost)}</td>
           </tr>`).join('')}</tbody>
-          <tfoot><tr><td>Month total</td><td class="r">${rows.length}</td><td class="r">${qar(total)}</td><td class="r">${qar(customerPaid)}</td><td class="r">${qar(customerPaid - total)}</td></tr></tfoot>
+          <tfoot><tr><td>${custom ? 'Total' : 'Month total'}</td><td class="r">${rows.length}</td><td class="r">${qar(total)}</td><td class="r">${qar(customerPaid)}</td><td class="r">${qar(customerPaid - total)}</td></tr></tfoot>
         </table></div>
-        <p class="stock-intro">A week that starts or ends in another month shows only its days in ${escapeHtml(range.label)}. Click a week to see its deliveries.</p>` : ''}
-        <p class="stock-intro">Delivered orders with a delivery date in this ${week ? 'week' : 'month'} (not pickups, shop sales or cancelled orders). Km is the area's distance from the shop unless Rabban's km was entered; click "Enter Rabban km" on a line to correct it. Rabban's price: up to 15 km QAR 15 · 25 km 18 · 35 km 23 · 50 km 30 · 70 km 35 · over 70 km 40.</p>
+        <p class="stock-intro">A week that starts or ends outside ${custom ? 'these dates' : escapeHtml(range.label)} shows only its days ${custom ? 'between them' : 'in the month'}. Click a week to see its deliveries.</p>` : ''}
+        <p class="stock-intro">Delivered orders with a delivery date in this ${period} (not pickups, shop sales or cancelled orders). Km is the area's distance from the shop unless Rabban's km was entered; click "Enter Rabban km" on a line to correct it. Rabban's price: up to 15 km QAR 15 · 25 km 18 · 35 km 23 · 50 km 30 · 70 km 35 · over 70 km 40.</p>
         ${unknown ? `<p class="sales-filter-note"><b>${unknown} deliver${unknown === 1 ? 'y has' : 'ies have'} no distance</b> (area not on the list): enter Rabban's km so ${unknown === 1 ? 'it is' : 'they are'} counted.</p>` : ''}
         <div class="sales-actions"><button type="button" class="action" data-rabban-csv>Download for Excel (CSV)</button><button type="button" class="action" data-rabban-print>Print</button></div>
         ${rows.length ? `<div class="sales-table-wrap"><table class="sales-table">
@@ -1525,8 +1536,14 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
             <td><span data-rabban="${r.o.id}"><button type="button" class="rabban-edit" data-rabban-edit="${r.o.id}">${r.from === 'rabban' ? 'Change km' : 'Enter Rabban km'}</button></span></td>
           </tr>`).join('')}</tbody>
           <tfoot><tr><td colspan="5">Total · ✓ = Rabban's km entered</td><td class="r">${qar(total)}</td><td class="r">${qar(customerPaid)}</td><td></td></tr></tfoot>
-        </table></div>` : `<div class="notice"><p>No delivered orders in this ${week ? 'week' : 'month'}.</p></div>`}`;
-      document.getElementById('rabbanPeriod').addEventListener('change', e => {
+        </table></div>` : `<div class="notice"><p>${range.from > range.to ? 'The "From" date is after the "To" date.' : `No delivered orders in this ${period}.`}</p></div>`}`;
+      if (custom) {
+        ['rabbanFrom', 'rabbanTo'].forEach(id => document.getElementById(id).addEventListener('change', e => {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) return;
+          if (id === 'rabbanFrom') rabbanFrom = e.target.value; else rabbanTo = e.target.value;
+          renderRabban();
+        }));
+      } else document.getElementById('rabbanPeriod').addEventListener('change', e => {
         if (rabbanMode === 'week') rabbanWeek = e.target.value; else rabbanMonth = e.target.value;
         renderRabban();
       });
@@ -1556,15 +1573,27 @@ ${escapeHtml(order.delivery_address)}</div>${rabbanLine(order)}`}
       const mode = event.target.closest('[data-rabban-mode]');
       if (mode) {
         if (mode.dataset.rabbanMode === rabbanMode) return;
+        if (mode.dataset.rabbanMode === 'range') {
+          // Start from what is on screen: that week or month, up to today at most.
+          const r = rabbanRange();
+          rabbanFrom = r.from; rabbanTo = r.to > qatarDayOffset(0) ? qatarDayOffset(0) : r.to;
+          rabbanMode = 'range';
+          renderRabban();
+          return;
+        }
+        const wasRange = rabbanMode === 'range';
+        if (wasRange) { rabbanWeek = weekStart(rabbanTo); rabbanMonth = rabbanTo.slice(0, 7); }
         rabbanMode = mode.dataset.rabbanMode;
         // Keep looking at the same time: the week inside the month, or the month of the week.
-        if (rabbanMode === 'week') {
+        if (wasRange) { /* already set from the "To" date */ }
+        else if (rabbanMode === 'week') {
           const nowWeek = weekStart(qatarDayOffset(0));
           rabbanWeek = rabbanMonth === qatarDayOffset(0).slice(0, 7) ? nowWeek : weekStart(`${rabbanMonth}-01`);
         } else rabbanMonth = addDays(rabbanWeek, 6) <= qatarDayOffset(0) ? addDays(rabbanWeek, 3).slice(0, 7) : qatarDayOffset(0).slice(0, 7);
         renderRabban();
         return;
       }
+      if (event.target.closest('[data-rabban-today]')) { rabbanTo = qatarDayOffset(0); renderRabban(); return; }
       const pickWeek = event.target.closest('[data-rabban-week]');
       if (pickWeek) {
         event.preventDefault();
