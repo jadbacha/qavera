@@ -58,6 +58,16 @@ function findPoint(raw: string): Point | null {
       if (Number.isFinite(p.lat) && Number.isFinite(p.lng)) return p;
     }
   }
+  // Dropped pins written like 25°19'37.8"N 51°31'12.3"E
+  const dms = text.match(/(\d{1,2})°\s*(\d{1,2})['′]\s*([\d.]+)["″]?\s*([NS])[\s,+]*(\d{1,3})°\s*(\d{1,2})['′]\s*([\d.]+)["″]?\s*([EW])/i);
+  if (dms) {
+    const deg = (d: string, m: string, s: string, h: string) =>
+      (Number(d) + Number(m) / 60 + Number(s) / 3600) * (/[SW]/i.test(h) ? -1 : 1);
+    return { lat: deg(dms[1], dms[2], dms[3], dms[4]), lng: deg(dms[5], dms[6], dms[7], dms[8]) };
+  }
+  // Google Maps page: the map's centre in its preview image, or its start-up data [zoom, lng, lat]
+  const page = text.match(/\[\[\[\d+(?:\.\d+)?,\s*(5[01]\.\d+),\s*(2[456]\.\d+)\]/);
+  if (page) return { lat: Number(page[2]), lng: Number(page[1]) };
   return null;
 }
 
@@ -82,7 +92,12 @@ async function resolvePlace(input: string): Promise<Place | null> {
   for (let hop = 0; hop < 8; hop++) {
     const res = await fetch(url, {
       redirect: "manual",
-      headers: { "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", "Accept-Language": "en" },
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+        "Accept-Language": "en",
+        // Skip Google's cookie-consent page (shown to servers in Europe).
+        "Cookie": "CONSENT=YES+cb.20210720-07-p0.en+FX+410; SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg",
+      },
     });
     const location = res.headers.get("location");
     if (location && res.status >= 300 && res.status < 400) {
@@ -177,7 +192,7 @@ Deno.serve(async (req) => {
     return reply({
       km,
       minutes,
-      ...("lat" in place ? { lat: place.lat, lng: place.lng } : { address: place.address }),
+      ...("lat" in place ? { by: "pin", lat: place.lat, lng: place.lng } : { by: "name", address: place.address }),
     });
   } catch (err) {
     console.error("route-km:", err);

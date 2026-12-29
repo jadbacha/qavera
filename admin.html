@@ -2571,7 +2571,7 @@ ${escapeHtml(order.delivery_address)}</div>${order.location_link ? `<a class="lo
       msg.classList.remove('err');
       if (!noLoc || noLoc.km == null) { msg.textContent = ''; return; }
       const href = /^https?:\/\//i.test(noLoc.link) ? noLoc.link : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(noLoc.link)}`;
-      msg.innerHTML = `📍 <b>${noLoc.km} km</b> driving from QAVERA${noLoc.minutes ? ` · about ${noLoc.minutes} min` : ''} · Rabban <b>${qar(rabbanPrice(noLoc.km))}</b> · <a href="${escapeHtml(href)}" target="_blank" rel="noopener">Open in Maps</a>`;
+      msg.innerHTML = `📍 <b>${noLoc.km} km</b> driving from QAVERA${noLoc.minutes ? ` · about ${noLoc.minutes} min` : ''} · Rabban <b>${qar(rabbanPrice(noLoc.km))}</b> · <a href="${escapeHtml(href)}" target="_blank" rel="noopener">Open in Maps</a>${noLoc.byName ? `<br><small>No exact pin in this link: Google searched for "${escapeHtml(noLoc.byName)}". Check the km, or ask the customer to share their location.</small>` : ''}`;
     }
     function setLocation(link, km) {
       const input = document.getElementById('noLocation');
@@ -2605,7 +2605,7 @@ ${escapeHtml(order.delivery_address)}</div>${order.location_link ? `<a class="lo
         msg.textContent = problem || data?.error || 'Could not get the distance.';
         return null;
       }
-      noLoc = { link, km: Number(data.km), minutes: data.minutes };
+      noLoc = { link, km: Number(data.km), minutes: data.minutes, byName: data.by === 'name' ? (data.address || 'the place name') : '' };
       showLoc();
       return noLoc.km;
     }
