@@ -476,6 +476,13 @@
     .gift-tag { display: inline-block; margin: 8px 0 0 6px; padding: 4px 10px; font-family: var(--mono); font-size: .72rem; letter-spacing: .04em; background: var(--gold); color: var(--black); }
     .pay-tag { display: inline-block; margin: 8px 0 0 6px; padding: 4px 10px; font-family: var(--mono); font-size: .72rem; letter-spacing: .04em; border: 1px solid #7a2e1f; color: #7a2e1f; }
     .pay-tag.paid { border-color: #2e7d32; color: #2e7d32; }
+    .card-alert { border: 2px solid #a3352a; background: #fbecea; color: #5c1d14; padding: 14px 16px; margin: 0 0 18px; }
+    .card-alert b.t { display: block; font-size: 1rem; margin-bottom: 6px; }
+    .card-alert p { font-size: .84rem; margin: 0 0 10px; }
+    .card-alert ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .card-alert li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: .9rem; padding-top: 8px; border-top: 1px solid rgba(163,53,42,.25); }
+    .card-alert li a, .card-alert li button { font: inherit; font-size: .8rem; color: #5c1d14; background: transparent; border: 1px solid #a3352a; padding: 4px 9px; text-decoration: none; cursor: pointer; }
+    @media print { .card-alert { display: none !important; } }
     .gift-card { margin-top: 6px; padding: 8px 10px; border-left: 3px solid var(--gold); background: rgba(196,169,128,.12); font-style: italic; white-space: pre-line; }
     .wa-row { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .wa-label { font-family: var(--mono); font-size: .62rem; letter-spacing: .14em; text-transform: uppercase; color: var(--text-muted); }
@@ -509,6 +516,7 @@
     <h1>Orders</h1>
     <p class="subtitle" id="subtitle">Loading…</p>
 
+    <div class="card-alert" id="cardAlert" hidden></div>
     <div class="filters" id="filters" hidden></div>
     <div class="day-bar" id="dayBar" hidden>
       <label for="dayFrom">From</label>
@@ -725,8 +733,34 @@
       products = productsResult.error ? null : (productsResult.data || []);
       const updated = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Qatar', hour: '2-digit', minute: '2-digit' });
       subtitle.textContent = `${orders.length} order${orders.length === 1 ? '' : 's'} · updated ${updated}`;
+      renderCardAlert();
       render();
     }
+
+    // Red box at the top: card-online orders whose payment was never completed
+    // (not cancelled or delivered, delivery from yesterday on), so nobody prepares them by mistake.
+    function renderCardAlert() {
+      const box = document.getElementById('cardAlert');
+      if (!box) return;
+      const since = qatarDayOffset(-1);
+      const list = orders.filter(o => cardUnpaid(o) && !['cancelled', 'delivered'].includes(o.status) && orderDay(o) >= since)
+        .sort((a, b) => orderDay(a).localeCompare(orderDay(b)));
+      if (!list.length) { box.hidden = true; box.innerHTML = ''; return; }
+      box.innerHTML = `<b class="t">⚠ ${list.length} card order${list.length === 1 ? '' : 's'} NOT PAID</b>
+        <p>The customer chose to pay online by card but did not finish the payment. Do not prepare until it is paid: contact the customer, then use "Check card payment" or "Change payment" on the order.</p>
+        <ul>${list.map(o => `<li><b>${escapeHtml(o.order_number)}</b><span>${escapeHtml(o.customer_name || '')}</span><span>${isPickup(o) ? 'Pickup' : 'Delivery'} ${escapeHtml(scheduleLabel(o) || orderDay(o))}</span><span>${qar(o.total)}</span>
+          <a href="https://wa.me/${waDigits(String(o.customer_phone || '').replace(/\D/g, ''))}" target="_blank" rel="noopener">WhatsApp</a>
+          <button type="button" data-card-alert-open="${o.id}">Show order</button></li>`).join('')}</ul>`;
+      box.hidden = false;
+    }
+    document.getElementById('cardAlert').addEventListener('click', event => {
+      const open = event.target.closest('[data-card-alert-open]');
+      if (!open) return;
+      activeFilter = 'all'; dayFrom = ''; dayTo = '';
+      render();
+      const card = document.getElementById(`order-${open.dataset.cardAlertOpen}`);
+      if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); card.style.outline = '3px solid #a3352a'; setTimeout(() => { card.style.outline = ''; }, 2500); }
+    });
 
     // Online card payments: ask Noqoody whether the order was paid.
     async function checkCardPayment(button) {
@@ -1160,7 +1194,7 @@
       }).join('');
 
       return `
-        <article class="order ${order.status === 'pending' ? 'is-new' : ''}">
+        <article class="order ${order.status === 'pending' ? 'is-new' : ''}" id="order-${order.id}">
           <div class="order-top">
             <div>
               <div class="order-number">${escapeHtml(order.order_number)}</div>
