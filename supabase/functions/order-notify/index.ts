@@ -424,6 +424,30 @@ async function handleStatusChange(order: Record<string, any>) {
   }
 }
 
+// Card online order still not paid 20+ minutes after it was placed
+// (flagged by the database job in 071_card_unpaid_alert.sql).
+async function handleUnpaidCard(order: Record<string, any>) {
+  const when = scheduleText(order);
+  const text = [
+    `CARD PAYMENT NOT COMPLETED: ${order.order_number}`,
+    "",
+    "The customer chose to pay online by card but did not finish the payment.",
+    "Do not prepare it yet: contact the customer (payment link again, or change to cash / Fawran).",
+    "",
+    `${isPickup(order) ? "Pickup" : "Delivery"}: ${when || "no date chosen"}`,
+    `Customer: ${order.customer_name} · ${order.customer_phone}`,
+    `Total:    ${qar(order.total)}`,
+    "",
+    `Manage orders: ${SITE_URL}/admin.html`,
+  ].join("\n");
+  const subject = `⚠ Not paid: ${order.order_number} (card payment not completed)`;
+  await Promise.all([
+    sendEmail(Deno.env.get("CONTACT_TO_EMAIL")!, subject, text, null),
+    sendPushoverAlert(subject, text),
+    sendWhatsAppAlerts(text),
+  ]);
+}
+
 Deno.serve(async (req) => {
   const secret = Deno.env.get("CONTACT_WEBHOOK_SECRET");
   if (!secret || req.headers.get("x-webhook-secret") !== secret) {
@@ -445,6 +469,13 @@ Deno.serve(async (req) => {
     if (payload.type === "INSERT") {
       // Card online: wait until the customer has paid.
       if (!cardOnline || payload.record.payment_status === "paid") await handleNewOrder(payload.record);
+    } else if (payload.type === "UPDATE" && cardOnline && payload.record.card_unpaid_alert_at
+               && !payload.old_record?.card_unpaid_alert_at) {
+      // Still unpaid after 20 minutes: warn the team (only for recent orders).
+      const ageHours = (Date.now() - new Date(payload.record.created_at).getTime()) / 3600000;
+      if (payload.record.payment_status !== "paid" && payload.record.status !== "cancelled" && ageHours < 8) {
+        await handleUnpaidCard(payload.record);
+      }
     } else if (payload.type === "UPDATE" && cardOnline && payload.record.online_paid_at
                && !payload.old_record?.online_paid_at) {
       // Just paid online (set by the card-payment function).
